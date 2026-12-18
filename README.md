@@ -2,18 +2,18 @@
 
 Üç boyutlu, Türkçe bir hızlı yazma oyunu.
 
-Kelimeler uzaktan sana doğru gelir. Yazdığın her harf parçalanır, kelime bitince patlar. Hata yapmadan yazdıkça kombo büyür, sahnenin rengi ve müzik değişir. Kalkanın biterse oyun biter.
+Kelimeler uzaktan sana doğru gelir. Yazdığın her harf çatlar, kelime bitince duvar gibi yıkılır. Hata yapmadan yazdıkça kombo büyür ve sahnenin rengi değişir. Kalkanın biterse oyun biter.
 
 **Oyna:** https://yazyaz.cihang.dev
 
 ## Özellikler
 
 - Türkçe kelimeler ve Türkçe Q klavye (Ğ, Ü, Ş, İ, Ö, Ç)
-- Sonsuz dalga sistemi (DALGA 001, 002, ...)
-- Kombo ile değişen sahne renkleri ve müzik
+- Sonsuz level sistemi (LEVEL 1, 2, 3, ...), hız 25. levelde tavan yapar
+- Kombo ile değişen sahne renkleri
 - Anlık doğruluk göstergesi
 - İlk 10 skor tablosu (şimdilik tarayıcıda tutuluyor)
-- Ayrı açılıp kapatılabilen efekt ve müzik
+- Açılıp kapatılabilen ses efektleri
 
 ## Kontroller
 
@@ -24,11 +24,11 @@ Kelimeler uzaktan sana doğru gelir. Yazdığın her harf parçalanır, kelime b
 
 ## Teknik
 
-Sade HTML, CSS ve JavaScript. 3D için [Three.js](https://threejs.org) (r147) kullanılıyor. Ses ve müzik tarayıcıda Web Audio ile üretiliyor, dosya yok. Kurulum gerekmez: `index.html` dosyasını açmak yeterli.
+Sade HTML, CSS ve JavaScript. 3D için [Three.js](https://threejs.org) (r147) kullanılıyor. Ses efektleri tarayıcıda Web Audio ile üretiliyor, ses dosyası yok. Kurulum gerekmez: `index.html` dosyasını açmak yeterli.
 
 - `index.html`: sayfa, menüler ve arayüz
 - `js/game.js`: oyunun tamamı
-- `js/words.js`: kelime listesi
+- `js/words.js`: kelime listesi (yaklaşık 1000 Türkçe kelime)
 - `js/glyphs.js`: 3D harflerin şekilleri (Bungee fontundan)
 - `css/font.css`: Bungee fontu
 

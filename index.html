@@ -29,7 +29,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#e8e0d3;font-family:'B
 #banner{position:fixed;left:0;right:0;top:30%;text-align:center;font-size:clamp(44px,9vw,104px);color:#fff;-webkit-text-stroke:4px #1a0d0b;paint-order:stroke fill;text-shadow:6px 7px 0 #1a0d0b;opacity:0;pointer-events:none;transform:skewX(-8deg)}
 #banner.show{animation:ban 1.6s ease-out forwards}
 #banner.small{font-size:clamp(34px,6vw,64px);top:22%;color:#ffd23a}
-#banner.good{color:#ffffff;-webkit-text-stroke-color:var(--acc)}
+#banner.good{font-size:clamp(28px,5.5vw,72px);color:#ffffff;-webkit-text-stroke-color:var(--acc)}
 @keyframes ban{0%{opacity:0;transform:skewX(-8deg) scale(2.2)}12%{opacity:1;transform:skewX(-8deg) scale(.95)}20%{transform:skewX(-8deg) scale(1.03)}75%{opacity:1}100%{opacity:0;transform:skewX(-8deg) scale(1) translateY(-30px)}}
 .ov{position:fixed;inset:0;display:grid;place-items:center;padding:20px;background:#e8e0d3cc;backdrop-filter:blur(3px)}
 .ov[hidden]{display:none}
@@ -65,8 +65,8 @@ h1.mid{font-size:clamp(36px,7vw,64px)}
 <div id="stage"></div>
 <div id="flash"></div>
 <div id="hud">
-  <div><div class="lbl">DALGA</div><div id="wave">001</div><div class="lbl" style="margin-top:10px">KALKAN</div><div class="bar"><div id="shield"></div></div></div>
-  <div class="right"><span id="combo">x0</span><span id="score">00000</span><br><button class="hb" id="snd" type="button">Efekt: açık</button> <button class="hb" id="mus3" type="button">Müzik: açık</button></div>
+  <div><div class="lbl">LEVEL</div><div id="wave">1</div><div class="lbl" style="margin-top:10px">KALKAN</div><div class="bar"><div id="shield"></div></div></div>
+  <div class="right"><span id="combo">x0</span><span id="score">00000</span><br><button class="hb" id="snd" type="button">Efekt: açık</button></div>
 </div>
 <div id="accBox"><div class="lbl">DOĞRULUK</div><div id="acc">%100</div></div>
 <div id="banner"></div>
@@ -74,30 +74,30 @@ h1.mid{font-size:clamp(36px,7vw,64px)}
   <h1>YAZYAZ</h1>
   <p>Kelimeler uzaktan sana doğru geliyor. Yazdıkça harfleri parçala. Kombo yükseldikçe sahne ısınır. Kalkanın biterse oyun biter.</p>
   <button class="go" id="start" type="button">BAŞLA</button>
-  <div><button class="tog" id="showBoard" type="button">Skor tablosu</button> <button class="tog" id="mus" type="button">Müzik: açık</button> <button class="tog" id="snd2" type="button">Efekt: açık</button></div>
+  <div><button class="tog" id="showBoard" type="button">Skor tablosu</button> <button class="tog" id="snd2" type="button">Efekt: açık</button></div>
   <div class="hint">ya da Enter’a bas · Esc oyunu durdurur · Backspace hedefi bırakır</div>
 </div></div>
 <div class="ov" id="board" hidden><div class="card">
   <h1 class="mid">İLK 10</h1>
-  <table class="lb"><thead><tr><th>#</th><th>İsim</th><th>Puan</th><th>Dalga</th><th>K/dk</th></tr></thead><tbody id="boardBody"></tbody></table>
+  <table class="lb"><thead><tr><th>#</th><th>İsim</th><th>Puan</th><th>Level</th><th>K/dk</th></tr></thead><tbody id="boardBody"></tbody></table>
   <button class="go" id="back" type="button">GERİ</button>
   <div class="hint">Skorlar şimdilik sadece bu bilgisayarda tutuluyor.</div>
 </div></div>
 <div class="ov" id="pause" hidden><div class="card">
   <h1>DURAKLATILDI</h1>
   <button class="go" id="resume" type="button">DEVAM</button>
-  <div><button class="tog" id="mus2" type="button">Müzik: açık</button> <button class="tog" id="snd3" type="button">Efekt: açık</button> <button class="tog" id="tomenu" type="button">Ana menü</button></div>
+  <div><button class="tog" id="snd3" type="button">Efekt: açık</button> <button class="tog" id="tomenu" type="button">Ana menü</button></div>
   <div class="hint">Esc ya da Enter ile devam et</div>
 </div></div>
 <div class="ov" id="over" hidden><div class="card">
   <h1>OYUN<br>BİTTİ</h1>
   <div class="st">
-    <div><span>Puan</span><b id="fs">0</b></div><div><span>Rekor</span><b id="fb">0</b></div><div><span>Dalga</span><b id="fv">001</b></div>
+    <div><span>Puan</span><b id="fs">0</b></div><div><span>Rekor</span><b id="fb">0</b></div><div><span>Level</span><b id="fv">1</b></div>
     <div><span>Kelime/dk</span><b id="fw">0</b></div><div><span>Doğruluk</span><b id="fa">%0</b></div><div><span>En iyi kombo</span><b id="fc">x0</b></div>
   </div>
   <div id="entry" hidden><div class="big">İlk 10'a girdin! İsmini yaz:</div>
     <div class="row"><input id="pname" maxlength="14" autocomplete="off" spellcheck="false" aria-label="Oyuncu adı" placeholder="İsmin"><button class="go sm" id="save" type="button">KAYDET</button></div></div>
-  <table class="lb"><thead><tr><th>#</th><th>İsim</th><th>Puan</th><th>Dalga</th><th>K/dk</th></tr></thead><tbody id="overBoard"></tbody></table>
+  <table class="lb"><thead><tr><th>#</th><th>İsim</th><th>Puan</th><th>Level</th><th>K/dk</th></tr></thead><tbody id="overBoard"></tbody></table>
   <button class="go" id="again" type="button">TEKRAR</button>
   <div class="hint">ya da Enter’a bas</div>
 </div></div>

@@ -1,6 +1,7 @@
 // YAZYAZ — 3D Türkçe hızlı yazma oyunu
 (() => {
 const T = THREE, G = window.GLYPHS, $ = id => document.getElementById(id);
+const Z_START = -36, Z_END = 2.2; // kelimelerin doğduğu ve ekrana çarptığı derinlik
 T.ColorManagement.legacyMode = false;
 const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -35,7 +36,7 @@ R.outputEncoding = T.sRGBEncoding; R.toneMapping = T.ACESFilmicToneMapping; R.to
 R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap;
 $('stage').appendChild(R.domElement);
 const scene = new T.Scene();
-scene.background = cur.bg.clone(); scene.fog = new T.Fog(cur.bg.clone(), 38, 120);
+scene.background = cur.bg.clone(); scene.fog = new T.Fog(cur.bg.clone(), 30, 75);
 const cam = new T.PerspectiveCamera(52, 1, .1, 300);
 const camBase = new T.Vector3(0, 3.9, 10.5), look = new T.Vector3(0, 2.1, -10);
 function resize() { const w = innerWidth, h = innerHeight, a = w / h; R.setSize(w, h); cam.aspect = a;
@@ -53,7 +54,7 @@ const floorMat = new T.MeshStandardMaterial({ color: cur.floor, roughness: 1 });
 const floor = new T.Mesh(new T.PlaneGeometry(400, 400), floorMat); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
 // kalkan çizgisi
 const lineMat = new T.MeshBasicMaterial({ color: cur.acc, transparent: true, opacity: .35 });
-const shieldLine = new T.Mesh(new T.PlaneGeometry(30, .12), lineMat); shieldLine.rotation.x = -Math.PI / 2; shieldLine.position.set(0, .01, .9); scene.add(shieldLine);
+const shieldLine = new T.Mesh(new T.PlaneGeometry(30, .12), lineMat); shieldLine.rotation.x = -Math.PI / 2; shieldLine.position.set(0, .01, Z_END); scene.add(shieldLine);
 
 // ---------- Harf geometrileri ----------
 const SIZE = 2.1;
@@ -74,6 +75,19 @@ const matLetter = new T.MeshStandardMaterial({ color: cur.letter, roughness: .55
 const matNext = new T.MeshStandardMaterial({ color: cur.letter, roughness: .5, emissive: cur.acc, emissiveIntensity: .9 });
 const matChunk = new T.MeshStandardMaterial({ color: cur.letter, roughness: .6 });
 const matChunkAcc = new T.MeshStandardMaterial({ color: cur.acc, emissive: cur.acc, emissiveIntensity: .6, roughness: .5 });
+// çatlak dokusu: yazılan harf kaybolmaz, üzerinde parlayan çatlaklar belirir
+function crackTex(seed) {
+  let r = seed * 9301 + 49297; const rnd = () => ((r = (r * 9301 + 49297) % 233280) / 233280);
+  const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
+  x.fillStyle = '#000'; x.fillRect(0, 0, 256, 256); x.strokeStyle = '#fff'; x.lineCap = 'round'; x.lineJoin = 'round';
+  const branch = (px, py, ang, len, wdt, depth) => { x.lineWidth = wdt; x.beginPath(); x.moveTo(px, py);
+    for (let k = 0; k < len; k++) { ang += (rnd() - .5) * .9; px += Math.cos(ang) * 9; py += Math.sin(ang) * 9; x.lineTo(px, py);
+      if (depth < 2 && rnd() < .12) { x.stroke(); branch(px, py, ang + (rnd() < .5 ? -1 : 1) * (.6 + rnd() * .6), len * .5 | 0, wdt * .6, depth + 1); x.lineWidth = wdt; x.beginPath(); x.moveTo(px, py); } }
+    x.stroke(); };
+  const cx = 90 + rnd() * 76, cy = 90 + rnd() * 76; for (let k = 0; k < 6; k++) branch(cx, cy, k / 6 * Math.PI * 2 + rnd() * .6, 9 + rnd() * 8 | 0, 4.5, 0);
+  const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(.55, .55); t.offset.set(-.25, -.1); return t;
+}
+const crackMats = [1, 2, 3].map(i => new T.MeshStandardMaterial({ color: cur.letter, roughness: .65, emissive: cur.acc, emissiveMap: crackTex(i), emissiveIntensity: 1.6 }));
 
 // ---------- Dokular ----------
 function canvasTex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
@@ -116,7 +130,6 @@ function relabel() { // etiketleri font yüklendikten sonra yeniden çiz
 let ac = null, out = null, NB = null, muted = false;
 function A() { ctx(); return muted ? null : ac; }
 function ctx() { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); const comp = ac.createDynamicsCompressor(); out = ac.createGain(); out.gain.value = 1; out.connect(comp).connect(ac.destination);
-  MUS.g = ac.createGain(); MUS.g.gain.value = 0; MUS.g.connect(comp);
   NB = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const d = NB.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; } catch (e) { ac = null; } }
   if (ac && ac.state === 'suspended') ac.resume(); return ac; }
 function tone(type, f1, f2, dur, vol, t0 = 0) { const a = A(); if (!a) return; const t = a.currentTime + t0, o = a.createOscillator(), g = a.createGain();
@@ -126,8 +139,6 @@ function noise(ft, f1, f2, q, dur, vol, t0 = 0) { const a = A(); if (!a) return;
   n.connect(f).connect(g).connect(out); n.start(t, Math.random() * .5); n.stop(t + dur + .02); }
 function rubble(n, spread, vol) { for (let i = 0; i < n; i++) noise('bandpass', 1400 + Math.random() * 1400, 700, 1, .04 + Math.random() * .04, vol * (.5 + Math.random() * .5), .03 + Math.random() * spread); }
 function snap(vol) { noise('highpass', 1600, 900, .7, .02, vol); } // vuruşun önde duyulan ilk "çat" anı
-function duck(k, len) { if (!MUS.g || !MUS.on || state === 'pause' || !ac) return; const t = ac.currentTime, g = MUS.g.gain;
-  g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(MUS.vol * k, t + .01); g.setTargetAtTime(MUS.vol, t + len, .12); }
 const SFX = {
   key() { tone('sine', 170, 55, .06, .5); noise('bandpass', 1700 + Math.random() * 300, 1100, 1, .022, .22); },
   // harf kırılması: önde net bir çat + tok gövde + çıtırtı + moloz
@@ -137,11 +148,11 @@ const SFX = {
     noise('bandpass', 950 * p, 450, .8, .12, .8);
     noise('lowpass', 2200 * p, 320, .8, .14, .55);
     noise('bandpass', 2600, 1800, 1.2, .05, .3);
-    rubble(3, .1, .3); duck(.35, .12); },
+    rubble(3, .1, .3); },
   boom(big) { snap(.8); noise('lowpass', big ? 2600 : 2200, 60, .8, big ? .75 : .5, 1); tone('sine', 85, 26, big ? .7 : .45, 1);
-    noise('bandpass', 700, 200, .9, .28, .7); rubble(big ? 9 : 6, .3, .32); duck(.2, .35); },
+    noise('bandpass', 700, 200, .9, .28, .7); rubble(big ? 9 : 6, .3, .32); },
   miss() { tone('square', 120, 70, .12, .14); noise('bandpass', 800, 300, 1, .08, .3); },
-  hurt() { snap(.7); noise('lowpass', 1600, 45, .9, .85, 1); tone('sine', 75, 22, .6, 1); rubble(7, .4, .3); duck(.2, .5); },
+  hurt() { snap(.7); noise('lowpass', 1600, 45, .9, .85, 1); tone('sine', 75, 22, .6, 1); rubble(7, .4, .3); },
   up() { [0, .07, .14, .21].forEach((d, i) => tone('triangle', 262 * Math.pow(1.26, i), 266 * Math.pow(1.26, i), .16, .25, d)); },
   clear() { [0, .1, .2, .3, .42].forEach((d, i) => tone('triangle', 196 * Math.pow(1.19, i), 198 * Math.pow(1.19, i), .2, .22, d)); }
 };
@@ -169,7 +180,7 @@ function pickWord() {
   if (!pool.length) return null;
   const w = pool[Math.random() * pool.length | 0]; waveUsed.add(w); return w;
 }
-const ROWS_Y = [1.1, 4.4], MAXW = 10.5, HALF = 8.2;
+const ROWS_Y = [1.0, 3.8], MAXW = 9, HALF = 6.6;
 function spawnWord() {
   const text = pickWord(); if (!text) return false;
   const gap = SIZE * .05, gs = [...text].map(glyph);
@@ -188,7 +199,7 @@ function spawnWord() {
   const grp = new T.Group(); let cx = -raw / 2;
   const letters = gs.map(g => { const m = new T.Mesh(g.geo, matLetter); m.castShadow = true; m.position.x = cx + g.adv / 2; cx += g.adv + gap; grp.add(m); return m; });
   grp.scale.setScalar(sc);
-  const w = { text, grp, letters, typed: 0, x0, row, sc, z: -72, sp: 6.2 + Math.min(wave, 25) * .7 /* hız 25. dalgada tavan yapar */, ph: Math.random() * 6, kick: 0, jit: 0, w: total, dead: false };
+  const w = { text, grp, letters, typed: 0, x0, row, sc, z: Z_START, sp: (6.2 + Math.min(wave, 25) * .7) * (Z_END - Z_START) / 72.9 /* 1. dalga ~10,5 sn; hız 25. dalgada tavan yapar */, born: 0, ph: Math.random() * 6, kick: 0, jit: 0, w: total, dead: false };
   grp.position.set(x0, ROWS_Y[row], w.z); scene.add(grp); words.push(w); return true;
 }
 function setTarget(w) {
@@ -233,23 +244,33 @@ const HIT = ['ÇAT!', 'KÜT!', 'PAT!', 'TAK!', 'ŞAK!', 'KIRT!', 'ÇIT!'], KILL 
 const STREAK = { 10: 'SÜPER!', 25: 'ALEV ALEV!', 50: 'DURDURULAMAZ!', 100: 'EFSANE!', 150: 'TANRISAL!' };
 
 function breakLetter(w, i) {
-  const m = w.letters[i]; m.getWorldPosition(V); m.visible = false;
-  chunkBurst(V, 7 + Math.min(combo, 40) / 8, 4.5, .34); smoke(V, 2);
-  if (Math.random() < .5 || combo % 5 === 0) pop(HIT[Math.random() * HIT.length | 0], V.clone().add(new T.Vector3((Math.random() < .5 ? -1 : 1) * 1.4, 2.6, 0)), 1.1);
+  // harf yerinde kalır, çatlar; küçük parçalar kopar
+  const m = w.letters[i]; m.getWorldPosition(V);
+  m.material = crackMats[Math.random() * crackMats.length | 0]; m.userData.cr = 1; m.userData.bx = m.position.x;
+  m.rotation.z = (Math.random() - .5) * .14; m.position.y = -.05 - Math.random() * .06;
+  V.y += SIZE * .4; chunkBurst(V, 3 + Math.min(combo, 40) / 12, 3.2, .2, .5); smoke(V, 1, .55);
+  if (combo > 0 && combo % 8 === 0) pop(HIT[Math.random() * HIT.length | 0], popSpot(w), .75, '#ffffff', '#d71e12', .45);
   w.kick = 1; w.z -= .35; SFX.crack(); addShake(.12 + Math.min(combo, 50) * .006); punch = Math.max(punch, .25);
 }
+// efekt yazılarını kelimenin yanına ve altına koy ki arkadan gelen kelimeleri kapatmasın
+function popSpot(w, side = 0) { const s = side || (Math.random() < .5 ? -1 : 1);
+  return new T.Vector3(w.grp.position.x + s * (w.w / 2 + 1.1), Math.max(.6, w.grp.position.y - .2), w.grp.position.z + .5); }
 function killWord(w, good) {
   w.dead = true; V.set(w.grp.position.x, w.grp.position.y + SIZE * .5, w.grp.position.z);
-  for (let i = w.typed; i < w.letters.length; i++) { w.letters[i].getWorldPosition(V); chunkBurst(V, 8, 6, .4, good ? .3 : .6); }
+  // bütün harfler duvar gibi parçalanır
+  for (const m of w.letters) { m.getWorldPosition(V); V.y += SIZE * .1; chunkBurst(V, good ? 11 : 9, 7, .42, good ? .4 : .6); }
   V.set(w.grp.position.x, w.grp.position.y + SIZE * .5, w.grp.position.z);
-  chunkBurst(V, good ? 16 : 26, 8, .45, .4); smoke(V, good ? 6 : 9, 1.6); ring(V);
+  chunkBurst(V, good ? 8 : 20, 8, .45, .4); smoke(V, good ? 6 : 9, 1.6); ring(V);
   const big = w.text.length >= 7 || combo >= 25;
   if (good) { const mult = 1 + Math.floor(combo / 10), p = w.text.length * 10 * mult; score += p;
-    pop(KILL[Math.random() * KILL.length | 0], V.clone().add(new T.Vector3(0, 2.8, 0)), big ? 2.3 : 1.8, '#ffffff', '#d71e12', 1);
-    pop('+' + p, V.clone().add(new T.Vector3(2.4, 1.2, 0)), .95, '#ff4a2a', '#ffffff', .9);
+    const side = Math.random() < .5 ? -1 : 1;
+    pop(KILL[Math.random() * KILL.length | 0], popSpot(w, side), big ? 1.5 : 1.2, '#ffffff', '#d71e12', .6);
+    pop('+' + p, popSpot(w, -side), .7, '#ff4a2a', '#ffffff', .6);
     if (combo >= 50) confettiBurst(V, 40); stop = big ? .1 : .06; punch = 1; addShake(big ? .9 : .55); SFX.boom(big);
-  } else { stop = .14; punch = 1.4; addShake(1.4); SFX.hurt(); pop('AH!', V.clone().add(new T.Vector3(0, 2.6, 0)), 2, '#ffffff', '#222', 1); }
+  } else { stop = .14; punch = 1.4; addShake(1.4); SFX.hurt(); pop('AH!', popSpot(w), 1.4, '#ffffff', '#222', .7); }
   scene.remove(w.grp); if (target === w) target = null;
+  // ekranda başka kelime kalmadıysa sıradaki hemen gelsin
+  if (state === 'play' && toSpawn > 0 && !words.some(o => !o.dead)) spawnT = Math.min(spawnT, .1);
 }
 
 // ---------- Yazma ----------
@@ -282,7 +303,7 @@ addEventListener('keydown', e => {
 // ---------- Akış ----------
 let bannerT = 0;
 function banner(txt, cls = '') { const b = $('banner'); b.textContent = txt; b.className = ''; void b.offsetWidth; b.className = 'show ' + cls; }
-function startWave(n) { wave = n; waveUsed.clear(); toSpawn = 4 + n * 2; spawnT = 1.6; waveGap = 0; banner('DALGA ' + pad(n, 3)); $('wave').textContent = pad(n, 3); }
+function startWave(n) { wave = n; waveUsed.clear(); toSpawn = 4 + n * 2; spawnT = 1.6; waveGap = 0; banner('LEVEL ' + n); $('wave').textContent = n; }
 function start() {
   A(); for (const w of words) scene.remove(w.grp); words = []; target = null;
   score = shownScore = 0; shield = 100; combo = maxCombo = correct = errors = 0; startT = performance.now();
@@ -300,7 +321,7 @@ function renderBoard(tbody, list, hiId) {
   tbody.textContent = '';
   if (!list.length) { const tr = tbody.insertRow(), td = tr.insertCell(); td.colSpan = 5; td.className = 'empty'; td.textContent = 'Henüz skor yok. İlk sen ol!'; return; }
   list.forEach((e, i) => { const tr = tbody.insertRow(); if (e.id === hiId) tr.className = 'me';
-    [i + 1, e.name, pad(e.score, 5), pad(e.wave, 3), e.wpm].forEach(v => { tr.insertCell().textContent = String(v); }); });
+    [i + 1, e.name, pad(e.score, 5), e.wave, e.wpm].forEach(v => { tr.insertCell().textContent = String(v); }); });
 }
 let lastRun = null;
 async function gameOver() {
@@ -309,7 +330,7 @@ async function gameOver() {
   lastRun = { id: Date.now() + '-' + Math.random().toString(36).slice(2, 7), score, wave, wpm, acc, combo: maxCombo, date: new Date().toLocaleDateString('tr-TR') };
   const list = await Scores.top(), best = Math.max(score, list[0] ? list[0].score : 0);
   $('fs').textContent = pad(score, 5); $('fb').textContent = pad(best, 5); $('fw').textContent = wpm;
-  $('fa').textContent = '%' + acc; $('fc').textContent = 'x' + maxCombo; $('fv').textContent = pad(wave, 3);
+  $('fa').textContent = '%' + acc; $('fc').textContent = 'x' + maxCombo; $('fv').textContent = wave;
   const q = qualifies(list, score); $('entry').hidden = !q; renderBoard($('overBoard'), list);
   if (q) { let nm = ''; try { nm = localStorage.getItem('ka-name') || ''; } catch (e) {} $('pname').value = nm; }
   setTimeout(() => { $('over').hidden = false; (q ? $('pname') : $('again')).focus(); }, 900);
@@ -327,106 +348,11 @@ $('showBoard').onclick = openBoard; $('back').onclick = closeBoard;
 $('start').onclick = start; $('again').onclick = start;
 $('again').addEventListener('click', () => { if (!$('entry').hidden) saveName(); }, true);
 let pausedAt = 0;
-function pause() { state = 'pause'; pausedAt = performance.now(); $('pause').hidden = false; musicFade(.06); }
-function resume() { state = 'play'; startT += performance.now() - pausedAt; $('pause').hidden = true; musicFade(1); }
-$('resume').onclick = resume; $('tomenu').onclick = () => { for (const w of words) scene.remove(w.grp); words = []; target = null; state = 'menu'; $('pause').hidden = true; $('menu').hidden = false; musicFade(1); };
+function pause() { state = 'pause'; pausedAt = performance.now(); $('pause').hidden = false; }
+function resume() { state = 'play'; startT += performance.now() - pausedAt; $('pause').hidden = true; }
+$('resume').onclick = resume; $('tomenu').onclick = () => { for (const w of words) scene.remove(w.grp); words = []; target = null; state = 'menu'; $('pause').hidden = true; $('menu').hidden = false; };
 addEventListener('blur', () => { if (state === 'play') pause(); });
 
-// ---------- Müzik (tarayıcıda üretilen, kombo ile yoğunlaşan döngü) ----------
-// Müzik tarzı: 'dnb', 'chiptune' ya da 'synthwave' (deneme için hepsi duruyor)
-const MUSIC_STYLE = 'synthwave';
-const STEP = 60 / ({ dnb: 174, chiptune: 140, synthwave: 108 }[MUSIC_STYLE]) / 4, CH = [[57, 60, 64], [53, 57, 60], [55, 59, 62], [52, 55, 59]], BS = [45, 41, 43, 40]; // Am F G Em
-const CHIP_CH = [[57, 60, 64], [53, 57, 60], [55, 60, 64], [55, 59, 62]], CHIP_BS = [45, 41, 48, 43]; // Am F C G
-const CHIP_LEAD = [[76, 79, 81, 79, 76, 0, 74, 76], [77, 76, 72, 0, 72, 74, 76, 74], [72, 76, 79, 84, 83, 79, 76, 79], [79, 74, 71, 74, 79, 81, 83, 0]];
-const mf = m => 440 * Math.pow(2, (m - 69) / 12);
-const MUS = { on: true, g: null, step: 0, next: 0, timer: 0, vol: .45 };
-try { MUS.on = localStorage.getItem('ka-music') !== '0'; } catch (e) {}
-function mtone(type, f, t, dur, vol, cut, att = .005) { const o = ac.createOscillator(), g = ac.createGain(), fl = ac.createBiquadFilter();
-  o.type = type; o.frequency.value = f; fl.type = 'lowpass'; fl.frequency.value = cut;
-  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + att); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
-  o.connect(fl).connect(g).connect(MUS.g); o.start(t); o.stop(t + dur + .05); }
-function kick(t) { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(42, t + .14);
-  g.gain.setValueAtTime(.35, t); g.gain.exponentialRampToValueAtTime(.0001, t + .22); o.connect(g).connect(MUS.g); o.start(t); o.stop(t + .25); }
-function hat(t, v) { const n = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); n.buffer = NB; f.type = 'highpass'; f.frequency.value = 7500;
-  g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0001, t + .04); n.connect(f).connect(g).connect(MUS.g); n.start(t, Math.random() * .5); n.stop(t + .05); }
-// synthwave: yankı (reverb) ve gecikme (delay) efektleri
-function musInit() { if (MUS.rev) return;
-  const len = ac.sampleRate * 2.4 | 0, ir = ac.createBuffer(2, len, ac.sampleRate);
-  for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3); }
-  MUS.rev = ac.createConvolver(); MUS.rev.buffer = ir; const rg = ac.createGain(); rg.gain.value = .5; MUS.rev.connect(rg).connect(MUS.g);
-  MUS.dl = ac.createDelay(1); MUS.dl.delayTime.value = STEP * 3; const fb = ac.createGain(), lp = ac.createBiquadFilter(), dg = ac.createGain();
-  fb.gain.value = .38; lp.type = 'lowpass'; lp.frequency.value = 2500; dg.gain.value = .45; MUS.dl.connect(lp).connect(fb).connect(MUS.dl); lp.connect(dg).connect(MUS.g); }
-function voice(type, f, t, dur, vol, cut, o = {}) {
-  const g = ac.createGain(), fl = ac.createBiquadFilter(), att = o.att || .005; fl.type = 'lowpass'; fl.Q.value = o.q || .7;
-  if (o.fenv) { fl.frequency.setValueAtTime(cut * o.fenv, t); fl.frequency.exponentialRampToValueAtTime(cut, t + Math.min(dur, .25)); } else fl.frequency.value = cut;
-  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + att); g.gain.setValueAtTime(vol, t + Math.max(att, dur - (o.rel || .05))); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
-  for (const d of (o.det || [0])) { const os = ac.createOscillator(); if (typeof type === 'string') os.type = type; else os.setPeriodicWave(type); os.frequency.value = f; os.detune.value = d; os.connect(fl); os.start(t); os.stop(t + dur + .05); }
-  fl.connect(g); g.connect(MUS.g);
-  if (o.rev) { const x = ac.createGain(); x.gain.value = o.rev; g.connect(x).connect(MUS.rev); }
-  if (o.dly) { const x = ac.createGain(); x.gain.value = o.dly; g.connect(x).connect(MUS.dl); }
-}
-function snare(t) { const n = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), x = ac.createGain(); n.buffer = NB; f.type = 'bandpass'; f.frequency.value = 1900; f.Q.value = .6;
-  g.gain.setValueAtTime(.3, t); g.gain.exponentialRampToValueAtTime(.0001, t + .18); n.connect(f).connect(g); g.connect(MUS.g); x.gain.value = .7; g.connect(x).connect(MUS.rev); n.start(t, Math.random() * .5); n.stop(t + .2);
-  voice('triangle', 190, t, .09, .16, 3000); }
-// 8-bit (chiptune): darbe dalgaları, üçgen bas, gürültü davul
-let PULSE = null;
-function pulseWave(duty) { const n = 32, re = new Float32Array(n), im = new Float32Array(n); for (let k = 1; k < n; k++) re[k] = 2 / (k * Math.PI) * Math.sin(k * Math.PI * duty); return ac.createPeriodicWave(re, im); }
-function chipDrum(t, kind) { const n = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); n.buffer = NB;
-  const [ft, fq, d, v] = kind === 'k' ? ['lowpass', 400, .07, .35] : kind === 's' ? ['highpass', 1200, .09, .2] : ['highpass', 8000, .025, .07];
-  f.type = ft; f.frequency.value = fq; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0001, t + d); n.connect(f).connect(g).connect(MUS.g); n.start(t, Math.random() * .5); n.stop(t + d + .02);
-  if (kind === 'k') { const o = ac.createOscillator(), g2 = ac.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(170, t); o.frequency.exponentialRampToValueAtTime(40, t + .09);
-    g2.gain.setValueAtTime(.45, t); g2.gain.exponentialRampToValueAtTime(.0001, t + .11); o.connect(g2).connect(MUS.g); o.start(t); o.stop(t + .12); } }
-function chipStep(s, t) {
-  if (!PULSE) PULSE = pulseWave(.125);
-  const bar = (s >> 4) % 4, i = s & 15, ch = CHIP_CH[bar], tier = PAL.indexOf(palFor(state === 'play' ? combo : 0));
-  if (i % 4 === 0) chipDrum(t, 'k');
-  if (i === 4 || i === 12) chipDrum(t, 's');
-  if (i % 2 === 0 || tier >= 1) chipDrum(t, 'h');
-  if (i % 2 === 0) voice('triangle', mf(CHIP_BS[bar] + (i % 4 === 2 ? 12 : 0)), t, STEP * 1.7, .2, 4000, { rel: .02 });
-  if (tier >= 1) { const n = ch[i % 3] + 12 + (tier >= 3 ? 12 : 0); voice(PULSE, mf(n), t, STEP * .7, .03, 6000, { rel: .01 }); }
-  if (i % 2 === 0) { const note = CHIP_LEAD[bar][i >> 1]; if (note) {
-    voice('square', mf(note + (tier >= 3 ? 12 : 0)), t, STEP * 1.8, .045, 5000, { rel: .03, dly: .25 });
-    if (tier >= 2) voice(PULSE, mf(note - 3 + (tier >= 3 ? 12 : 0)), t, STEP * 1.8, .03, 5000, { rel: .03 }); } }
-}
-// enerjik elektronik (drum & bass): kırık davul, kalın "reese" bas, akor vuruşları
-function dnbStep(s, t) {
-  const bar = (s >> 4) % 4, i = s & 15, ch = CHIP_CH[bar], root = CHIP_BS[bar], tier = PAL.indexOf(palFor(state === 'play' ? combo : 0));
-  if (i === 0 || i === 10) kick(t);
-  if (i === 4 || i === 12) snare(t);
-  if (tier >= 1 && (i === 7 || i === 15)) chipDrum(t, 's');
-  if (i % 2 === 0) hat(t, i % 4 === 2 ? .06 : .035); else if (tier >= 1) hat(t, .02);
-  if (i === 0 || i === 8) { voice('sawtooth', mf(root), t, STEP * 7.6, .09, 340 + tier * 120, { det: [-20, 20], fenv: 3, rel: .1 });
-    voice('sine', mf(root - 12), t, STEP * 7.6, .22, 400, { rel: .1 }); }
-  if (i === 6 || i === 14) ch.forEach(m => voice('sawtooth', mf(m + 12), t, STEP * 1.2, .022, 2400, { fenv: 2, dly: .5, rev: .3 }));
-  if (tier >= 1 && i === 0) ch.forEach(m => voice('sawtooth', mf(m), t, STEP * 16, .02, 1400, { att: .4, rel: .5, det: [-8, 8], rev: .5 }));
-  if (tier >= 2) { const n = ch[i % 3] + 24; voice('square', mf(n), t, STEP * .6, .018, 3000, { dly: .4 }); }
-  if (tier >= 3 && i % 2 === 0) { const note = CHIP_LEAD[bar][i >> 1]; if (note) voice('sawtooth', mf(note), t, STEP * 1.8, .035, 3500, { det: [-7, 7], dly: .35, rev: .3 }); }
-}
-function mstep(s, t) { if (MUSIC_STYLE === 'dnb') return dnbStep(s, t); if (MUSIC_STYLE === 'chiptune') return chipStep(s, t);
-  const bar = (s >> 4) % 4, i = s & 15, ch = CH[bar], tier = PAL.indexOf(palFor(state === 'play' ? combo : 0));
-  if (i % 4 === 0) kick(t);
-  if (i === 4 || i === 12) snare(t);
-  if (i % 4 === 2) hat(t, .05);
-  if (tier >= 1 && i % 2 === 1) hat(t, .022);
-  // akan 16'lık bas
-  voice('sawtooth', mf(BS[bar] + (i % 4 === 2 ? 12 : 0)), t, STEP * .9, .15, 380 + tier * 160, { fenv: 4, rel: .03 });
-  // geniş pad
-  if (i === 0) ch.forEach(m => voice('sawtooth', mf(m), t, STEP * 16, .028, 1100 + tier * 500, { att: .5, rel: .6, det: [-9, 9], rev: .6 }));
-  // parlak arpej (kombo arttıkça sıklaşır ve yükselir)
-  if (i % 2 === 0 || tier >= 2) { const arp = [0, 1, 2, 1], n = ch[arp[(i >> (tier >= 2 ? 0 : 1)) % 4]] + 12 + (tier >= 3 && i % 8 >= 4 ? 12 : 0);
-    voice('square', mf(n), t, STEP * .8, tier ? .028 : .02, 2200 + tier * 600, { dly: .5, rev: .2 }); }
-  // tepe noktada uzun lead notası
-  if (tier >= 2 && i === 0 && bar % 2 === 0) voice('sawtooth', mf(ch[2] + 24), t, STEP * 7, .03, 3200, { att: .05, det: [-6, 6], dly: .4, rev: .4 });
-}
-function musicTick() { if (!ac || state === 'pause') return; while (MUS.next < ac.currentTime + .15) { mstep(MUS.step++, MUS.next); MUS.next += STEP; } }
-function musicFade(k) { if (!MUS.g || !MUS.on) return; MUS.g.gain.setTargetAtTime(MUS.vol * k, ac.currentTime, .15); if (k === 1) MUS.next = Math.max(MUS.next, ac.currentTime + .05); }
-function musicStart() { ctx(); if (!ac || !MUS.on) return; musInit(); if (!MUS.timer) { MUS.next = ac.currentTime + .1; MUS.timer = setInterval(musicTick, 25); } MUS.g.gain.setTargetAtTime(MUS.vol, ac.currentTime, .3); }
-function musicStop() { if (MUS.g) MUS.g.gain.setTargetAtTime(0, ac.currentTime, .1); clearInterval(MUS.timer); MUS.timer = 0; }
-function musBtns() { for (const id of ['mus', 'mus2', 'mus3']) $(id).textContent = 'Müzik: ' + (MUS.on ? 'açık' : 'kapalı'); }
-function toggleMusic(e) { MUS.on = !MUS.on; try { localStorage.setItem('ka-music', MUS.on ? '1' : '0'); } catch (er) {} if (MUS.on) { musicStart(); if (state === 'pause') musicFade(.06); } else musicStop(); musBtns(); e.currentTarget.blur(); }
-$('mus').onclick = toggleMusic; $('mus2').onclick = toggleMusic; $('mus3').onclick = toggleMusic; musBtns();
-const firstGesture = () => { if (MUS.on) musicStart(); removeEventListener('pointerdown', firstGesture, true); removeEventListener('keydown', firstGesture, true); };
-addEventListener('pointerdown', firstGesture, true); addEventListener('keydown', firstGesture, true);
 
 // ---------- Güncelleme ----------
 const ease = (a, b, k) => a + (b - a) * k;
@@ -434,14 +360,15 @@ function update(dt, rdt) {
   clock += dt;
   if (state === 'play') {
     if (toSpawn > 0) { spawnT -= dt; if (spawnT <= 0 && spawnWord()) { toSpawn--; spawnT = Math.max(.85, 2.7 - wave * .16) * (.75 + Math.random() * .5); } }
-    else if (!words.some(w => !w.dead)) { if (waveGap === 0) { waveGap = 2.4; banner('DALGA TEMİZ!', 'good'); SFX.clear(); shield = Math.min(100, shield + 25); } else if ((waveGap -= dt) <= 0) startWave(wave + 1); }
+    else if (!words.some(w => !w.dead)) { if (waveGap === 0) { waveGap = 2.4; banner('BÖLÜM TAMAMLANDI!', 'good'); SFX.clear(); shield = Math.min(100, shield + 25); } else if ((waveGap -= dt) <= 0) startWave(wave + 1); }
   }
   for (const w of words) { if (w.dead) continue;
-    w.z += w.sp * dt * (state === 'play' ? 1 : 0); const k = Math.max(0, Math.min(1, (w.z + 72) / 72.9));
+    w.z += w.sp * dt * (state === 'play' ? 1 : 0); w.born = Math.min(1, w.born + dt * 4);
     w.kick = Math.max(0, w.kick - dt * 6); w.jit = Math.max(0, w.jit - dt * 4);
     w.grp.position.set(w.x0 + Math.sin(clock * 40) * w.jit * .25, ROWS_Y[w.row] + Math.sin(clock * 2 + w.ph) * .15, w.z);
-    w.grp.scale.setScalar(w.sc * (1 + w.kick * .08)); w.grp.rotation.y = Math.sin(clock * 1.3 + w.ph) * .06 - w.grp.position.x * .015;
-    if (state === 'play' && w.z > .9) { const dmg = 12 + w.text.length * 2; killWord(w, false); combo = 0; shield -= dmg; flash = 1; lineMat.opacity = 1; if (shield <= 0) { shield = 0; gameOver(); } }
+    w.grp.scale.setScalar(w.sc * (1 + w.kick * .08) * (1 - Math.pow(1 - w.born, 3)));
+    for (const m of w.letters) if (m.userData.cr > 0) { m.userData.cr = Math.max(0, m.userData.cr - dt * 5); m.position.x = m.userData.bx + Math.sin(clock * 70) * m.userData.cr * .07; } w.grp.rotation.y = Math.sin(clock * 1.3 + w.ph) * .06 - w.grp.position.x * .015;
+    if (state === 'play' && w.z > Z_END) { const dmg = 12 + w.text.length * 2; killWord(w, false); combo = 0; shield -= dmg; flash = 1; lineMat.opacity = 1; if (shield <= 0) { shield = 0; gameOver(); } }
   }
   words = words.filter(w => !w.dead);
   for (const c of chunks) { c.life -= dt; c.vy -= 22 * dt; c.m.position.x += c.vx * dt; c.m.position.y += c.vy * dt; c.m.position.z += c.vz * dt;
@@ -475,6 +402,7 @@ function applyPalette(rdt) {
   scene.background.copy(cur.bg); scene.fog.color.copy(cur.bg); floorMat.color.copy(cur.floor);
   matLetter.color.copy(cur.letter); matNext.color.copy(cur.letter); matNext.emissive.copy(cur.acc); matNext.emissiveIntensity = .55 + .35 * Math.sin(clock * 9);
   matChunk.color.copy(cur.letter); matChunkAcc.color.copy(cur.acc); matChunkAcc.emissive.copy(cur.acc);
+  for (const cm of crackMats) { cm.color.copy(cur.letter); cm.emissive.copy(cur.acc); }
   hemi.color.copy(cur.hemi); hemi.groundColor.copy(cur.gnd); sun.color.copy(cur.sun); rim.color.copy(cur.acc); rim.intensity = cur.rim * 2.2;
   lineMat.color.copy(cur.acc); lineMat.opacity = ease(lineMat.opacity, .3 + .1 * Math.sin(clock * 3), Math.min(1, rdt * 3));
   document.documentElement.style.setProperty('--hud', p.hud);
@@ -503,7 +431,7 @@ function frame(now) {
 }
 resize(); requestAnimationFrame(frame);
 // menüde arka planda süzülen birkaç kelime
-for (let i = 0; i < 3; i++) if (spawnWord()) words[words.length - 1].z = -60 + i * 18;
+for (let i = 0; i < 3; i++) if (spawnWord()) { const w = words[words.length - 1]; w.z = -30 + i * 9; w.born = 1; }
 window.__ka = () => words.filter(w => !w.dead).sort((a, b) => b.z - a.z).map(w => [w.text.slice(w.typed), w.z]);
 document.fonts && document.fonts.load('92px "Bungee"', 'ĞŞİÇÖÜ').then(() => { relabel(); for (const k in texCache) delete texCache[k]; });
 })();
