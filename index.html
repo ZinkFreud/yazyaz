@@ -25,6 +25,12 @@ html,body{margin:0;height:100%;overflow:hidden;background:#e8e0d3;font-family:'B
 #accBox{position:fixed;left:22px;bottom:18px;color:var(--hud);pointer-events:none;transition:color .4s}
 #acc{font-size:30px;line-height:1}
 #accBox.low #acc{color:var(--acc)}
+#kin{position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;font-size:16px;border:0;padding:0;background:transparent;color:transparent;caret-color:transparent}
+#pauseBtn{display:none}
+body.touch #pauseBtn{display:inline-block}
+body.touch #accBox{bottom:auto;top:128px}
+body.touch .desk{display:none}
+body:not(.touch) .mob{display:none}
 #flash{position:fixed;inset:0;background:radial-gradient(circle,transparent 40%,#ff1a1a 120%);opacity:0;pointer-events:none}
 #banner{position:fixed;left:0;right:0;top:30%;text-align:center;font-size:clamp(44px,9vw,104px);color:#fff;-webkit-text-stroke:4px #1a0d0b;paint-order:stroke fill;text-shadow:6px 7px 0 #1a0d0b;opacity:0;pointer-events:none;transform:skewX(-8deg)}
 #banner.show{animation:ban 1.6s ease-out forwards}
@@ -63,10 +69,11 @@ h1.mid{font-size:clamp(36px,7vw,64px)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}#banner.show{opacity:1}}
 </style></head><body>
 <div id="stage"></div>
+<input id="kin" type="text" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" inputmode="text" enterkeyhint="done" aria-label="Yazma alanı">
 <div id="flash"></div>
 <div id="hud">
   <div><div class="lbl">LEVEL</div><div id="wave">1</div><div class="lbl" style="margin-top:10px">KALKAN</div><div class="bar"><div id="shield"></div></div></div>
-  <div class="right"><span id="combo">x0</span><span id="score">00000</span><br><button class="hb" id="snd" type="button">Efekt: açık</button></div>
+  <div class="right"><span id="combo">x0</span><span id="score">00000</span><br><button class="hb" id="pauseBtn" type="button">Durdur</button> <button class="hb" id="snd" type="button">Efekt: açık</button></div>
 </div>
 <div id="accBox"><div class="lbl">DOĞRULUK</div><div id="acc">%100</div></div>
 <div id="banner"></div>
@@ -75,7 +82,8 @@ h1.mid{font-size:clamp(36px,7vw,64px)}
   <p>Kelimeler uzaktan sana doğru geliyor. Yazdıkça harfleri parçala. Kombo yükseldikçe sahne ısınır. Kalkanın biterse oyun biter.</p>
   <button class="go" id="start" type="button">BAŞLA</button>
   <div><button class="tog" id="showBoard" type="button">Skor tablosu</button> <button class="tog" id="snd2" type="button">Efekt: açık</button></div>
-  <div class="hint">ya da Enter’a bas · Esc oyunu durdurur · Backspace hedefi bırakır</div>
+  <div class="hint desk">ya da Enter’a bas · Esc oyunu durdurur · Backspace hedefi bırakır</div>
+  <div class="hint mob">BAŞLA’ya basınca telefonunun klavyesi açılır. Klavyeyi kapatırsan oyun durur.</div>
 </div></div>
 <div class="ov" id="board" hidden><div class="card">
   <h1 class="mid">İLK 10</h1>

@@ -1,6 +1,8 @@
 // YAZYAZ — 3D Türkçe hızlı yazma oyunu
 (() => {
 const T = THREE, G = window.GLYPHS, $ = id => document.getElementById(id);
+const TOUCH = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0 && !matchMedia('(pointer: fine)').matches;
+if (TOUCH) document.body.classList.add('touch');
 const Z_START = -36, Z_END = 2.2; // kelimelerin doğduğu ve ekrana çarptığı derinlik
 T.ColorManagement.legacyMode = false;
 const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -39,9 +41,12 @@ const scene = new T.Scene();
 scene.background = cur.bg.clone(); scene.fog = new T.Fog(cur.bg.clone(), 30, 75);
 const cam = new T.PerspectiveCamera(52, 1, .1, 300);
 const camBase = new T.Vector3(0, 3.9, 10.5), look = new T.Vector3(0, 2.1, -10);
-function resize() { const w = innerWidth, h = innerHeight, a = w / h; R.setSize(w, h); cam.aspect = a;
-  camBase.set(0, 3.9 + Math.max(0, 1.5 - a) * 2.5, 10.5 + Math.max(0, 1.5 - a) * 10); cam.updateProjectionMatrix(); }
-addEventListener('resize', resize);
+function resize() { const vv = window.visualViewport, w = innerWidth, h = Math.round(vv ? vv.height : innerHeight), a = w / h; R.setSize(w, h); cam.aspect = a;
+  document.documentElement.style.setProperty('--vh', h + 'px'); if (TOUCH) scrollTo(0, 0);
+  camBase.set(0, 3.9 + Math.max(0, 1.5 - a) * 2.5, 10.5 + Math.max(0, 1.5 - a) * 10); cam.updateProjectionMatrix();
+  // ekranın genişliğine göre kelimelerin sığacağı alan
+  const hw = Math.tan(26 * Math.PI / 180) * a * (camBase.z - 2.2); HALF = Math.min(6.6, hw * .92); MAXW = Math.min(9, hw * 1.7); }
+addEventListener('resize', resize); window.visualViewport && visualViewport.addEventListener('resize', resize);
 
 const hemi = new T.HemisphereLight(cur.hemi, cur.gnd, .95); scene.add(hemi);
 const sun = new T.DirectionalLight(0xffffff, 1.35); sun.position.set(7, 16, 10); sun.target.position.set(0, 0, -25);
@@ -180,7 +185,7 @@ function pickWord() {
   if (!pool.length) return null;
   const w = pool[Math.random() * pool.length | 0]; waveUsed.add(w); return w;
 }
-const ROWS_Y = [1.0, 3.8], MAXW = 9, HALF = 6.6;
+const ROWS_Y = [1.0, 3.8]; let MAXW = 9, HALF = 6.6;
 function spawnWord() {
   const text = pickWord(); if (!text) return false;
   const gap = SIZE * .05, gs = [...text].map(glyph);
@@ -210,8 +215,10 @@ function setTarget(w) {
 // ---------- Efektler ----------
 const V = new T.Vector3();
 function addShake(v) { if (!RM) shake = Math.min(1.4, shake + v); }
+// uzaktaki efektleri biraz büyüt; kamera geri çekildiyse (dar ekran) bunu hesaba kat
+function fxScale(pos, ref) { return Math.min(2.2, Math.max(1, (pos.distanceTo(camBase) - (camBase.z - 10.5)) / ref)); }
 function chunkBurst(pos, n, spd, size, accFrac = .25) {
-  const f = Math.max(1, pos.distanceTo(camBase) / 18); spd *= f; size *= f;
+  const f = fxScale(pos, 18); spd *= f; size *= f;
   for (let i = 0; i < n; i++) {
     const m = new T.Mesh(box, Math.random() < accFrac ? matChunkAcc : matChunk); const s = size * (.35 + Math.random() * .8);
     m.scale.set(s * (.6 + Math.random() * .8), s * (.6 + Math.random() * .8), s * (.6 + Math.random() * .8));
@@ -223,13 +230,13 @@ function chunkBurst(pos, n, spd, size, accFrac = .25) {
   while (chunks.length > 450) { const c = chunks.shift(); scene.remove(c.m); }
 }
 function smoke(pos, n, big = 1) {
-  big *= Math.max(1, pos.distanceTo(camBase) / 16);
+  big *= fxScale(pos, 16);
   for (let i = 0; i < n; i++) { const mat = new T.SpriteMaterial({ map: smokeTex, color: 0xffffff, transparent: true, depthWrite: false, opacity: .95 });
     const s = new T.Sprite(mat); s.position.set(pos.x + (Math.random() - .5) * 1.4 * big, pos.y + Math.random() * 1.2 * big, pos.z + .4); scene.add(s);
     puffs.push({ s, mat, life: 0, dur: .5 + Math.random() * .35, s0: (.5 + Math.random() * .6) * big, s1: (1.8 + Math.random() * 1.2) * big, vx: (Math.random() - .5) * 2, vy: .8 + Math.random() }); }
 }
 function pop(txt, pos, h, fill = '#ffffff', stroke = '#d71e12', dur = .8) {
-  h *= Math.max(1, pos.distanceTo(camBase) / 14);
+  h *= fxScale(pos, 14);
   const tx = comicTex(txt, fill, stroke), mat = new T.SpriteMaterial({ map: tx.t, transparent: true, depthTest: false, depthWrite: false });
   mat.rotation = (Math.random() - .5) * .5; const s = new T.Sprite(mat); s.position.copy(pos); s.renderOrder = 10; scene.add(s);
   pops.push({ s, mat, life: 0, dur, h, ar: tx.ar, vy: 1.1 });
@@ -296,9 +303,24 @@ addEventListener('keydown', e => {
   if (e.key === 'Escape') { e.preventDefault(); if (state === 'play') pause(); else if (state === 'pause') resume(); return; }
   if (state === 'pause') { if (e.key === 'Enter') { e.preventDefault(); resume(); } return; }
   if (state !== 'play') { if (e.key === 'Enter') { e.preventDefault(); start(); } return; }
-  if (e.key === 'Backspace') { e.preventDefault(); setTarget(null); return; }
+  if (e.key === 'Backspace') { if (e.target !== kin) e.preventDefault(); setTarget(null); return; }
+  if (e.target === kin) return; // mobilde harfler yazı kutusundan okunur
   if (e.key.length === 1 && e.key !== ' ') { e.preventDefault(); onKey(e.key); }
 });
+
+// ---------- Mobil: telefonun kendi klavyesi ----------
+const kin = $('kin');
+let kprev = '', composing = false;
+function mobileKeys() { if (!TOUCH) return; kin.value = ''; kprev = ''; kin.focus({ preventScroll: true }); }
+kin.addEventListener('compositionstart', () => { composing = true; });
+kin.addEventListener('compositionend', () => { composing = false; setTimeout(() => { if (!composing) { kin.value = ''; kprev = ''; } }, 0); });
+kin.addEventListener('input', () => {
+  const v = kin.value, add = v.startsWith(kprev) ? v.slice(kprev.length) : (v.length > kprev.length ? v.slice(-1) : '');
+  kprev = v; for (const ch of add) if (ch.trim()) onKey(ch);
+  if (!composing && v.length > 24) { kin.value = ''; kprev = ''; }
+});
+kin.addEventListener('blur', () => { if (TOUCH && state === 'play') pause(); }); // klavye kapanınca oyun durur
+if (TOUCH) { kb.visible = false; R.domElement.addEventListener('pointerdown', () => { if (state === 'play') mobileKeys(); }); }
 
 // ---------- Akış ----------
 let bannerT = 0;
@@ -307,7 +329,7 @@ function startWave(n) { wave = n; waveUsed.clear(); toSpawn = 4 + n * 2; spawnT 
 function start() {
   A(); for (const w of words) scene.remove(w.grp); words = []; target = null;
   score = shownScore = 0; shield = 100; combo = maxCombo = correct = errors = 0; startT = performance.now();
-  state = 'play'; $('menu').hidden = true; $('over').hidden = true; startWave(1);
+  state = 'play'; $('menu').hidden = true; $('over').hidden = true; startWave(1); mobileKeys();
 }
 // ---------- Skor tablosu (şimdilik bu bilgisayarda; ileride sunucuya bağlanacak) ----------
 const Scores = {
@@ -349,7 +371,8 @@ $('start').onclick = start; $('again').onclick = start;
 $('again').addEventListener('click', () => { if (!$('entry').hidden) saveName(); }, true);
 let pausedAt = 0;
 function pause() { state = 'pause'; pausedAt = performance.now(); $('pause').hidden = false; }
-function resume() { state = 'play'; startT += performance.now() - pausedAt; $('pause').hidden = true; }
+function resume() { state = 'play'; startT += performance.now() - pausedAt; $('pause').hidden = true; mobileKeys(); }
+$('pauseBtn').onclick = () => { if (state === 'play') pause(); };
 $('resume').onclick = resume; $('tomenu').onclick = () => { for (const w of words) scene.remove(w.grp); words = []; target = null; state = 'menu'; $('pause').hidden = true; $('menu').hidden = false; };
 addEventListener('blur', () => { if (state === 'play') pause(); });
 

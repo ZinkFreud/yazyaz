@@ -21,6 +21,7 @@ Kelimeler uzaktan sana doğru gelir. Yazdığın her harf çatlar, kelime bitinc
 - **Esc:** oyunu durdur / devam et
 - **Backspace:** hedeflenen kelimeyi bırak
 - **Enter:** oyunu başlat
+- **Telefonda:** BAŞLA'ya basınca telefonun klavyesi açılır, kelimeleri onunla yazarsın. Klavyeyi kapatınca ya da Durdur'a basınca oyun durur.
 
 ## Teknik
 
