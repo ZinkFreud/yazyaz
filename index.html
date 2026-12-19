@@ -61,6 +61,17 @@ h1.mid{font-size:clamp(36px,7vw,64px)}
 #pname{font:18px 'Bungee',sans-serif;padding:12px 14px;border:3px solid #1d1d22;border-radius:12px;width:220px;background:#fff;color:#1d1d22}
 #pname:focus-visible{outline:3px solid #e3341f;outline-offset:2px}
 .go.sm{font-size:16px;padding:12px 20px}
+.modes{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+.modes .go{min-width:150px;padding-inline:24px}
+.go.alt{background:#1d1d22;box-shadow:0 7px 0 #000}
+.go.alt:active{box-shadow:0 2px 0 #000}
+.go:disabled{opacity:.45;cursor:default;transform:none}
+.modeinfo{font:14px/1.6 system-ui,sans-serif;color:#4a443d;margin:18px 0 4px}
+.modeinfo b{font-family:'Bungee',sans-serif;font-weight:400;font-size:12px}
+.tabs{margin:0 0 14px}.tab.on{background:#1d1d22;color:#fff}
+#share{font:15px/1.6 system-ui,sans-serif;background:#ffffffcc;border-radius:12px;padding:14px 16px;margin:0 0 14px;text-align:left;white-space:pre-wrap;user-select:text}
+#dailyBox{margin:0 0 20px}
+#wave.hot{color:var(--acc)}
 .hint{font:13px system-ui,sans-serif;margin-top:16px;color:#6a6258}
 .st{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:0 0 26px}
 .st div{background:#ffffffaa;border-radius:12px;padding:10px 6px}
@@ -72,7 +83,7 @@ h1.mid{font-size:clamp(36px,7vw,64px)}
 <input id="kin" type="text" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" inputmode="text" enterkeyhint="done" aria-label="Yazma alanı">
 <div id="flash"></div>
 <div id="hud">
-  <div><div class="lbl">LEVEL</div><div id="wave">1</div><div class="lbl" style="margin-top:10px">KALKAN</div><div class="bar"><div id="shield"></div></div></div>
+  <div><div class="lbl" id="waveLbl">LEVEL</div><div id="wave">1</div><div class="lbl" style="margin-top:10px">KALKAN</div><div class="bar"><div id="shield"></div></div></div>
   <div class="right"><span id="combo">x0</span><span id="score">00000</span><br><button class="hb" id="pauseBtn" type="button">Durdur</button> <button class="hb" id="snd" type="button">Efekt: açık</button></div>
 </div>
 <div id="accBox"><div class="lbl">DOĞRULUK</div><div id="acc">%100</div></div>
@@ -80,14 +91,20 @@ h1.mid{font-size:clamp(36px,7vw,64px)}
 <div class="ov" id="menu"><div class="card">
   <h1>YAZYAZ</h1>
   <p>Kelimeler uzaktan sana doğru geliyor. Yazdıkça harfleri parçala. Kombo yükseldikçe sahne ısınır. Kalkanın biterse oyun biter.</p>
-  <button class="go" id="start" type="button">BAŞLA</button>
+  <div class="modes">
+    <button class="go" id="start" type="button">LEVEL</button>
+    <button class="go alt" id="mEndless" type="button">SONSUZ</button>
+    <button class="go alt" id="mDaily" type="button">GÜNLÜK</button>
+  </div>
+  <div class="modeinfo"><b>LEVEL:</b> bölüm bölüm ilerle · <b>SONSUZ:</b> durmadan gelir, giderek hızlanır<br><b>GÜNLÜK:</b> <span id="dailyStat"></span></div>
   <div><button class="tog" id="showBoard" type="button">Skor tablosu</button> <button class="tog" id="snd2" type="button">Efekt: açık</button></div>
-  <div class="hint desk">ya da Enter’a bas · Esc oyunu durdurur · Backspace hedefi bırakır</div>
-  <div class="hint mob">BAŞLA’ya basınca telefonunun klavyesi açılır. Klavyeyi kapatırsan oyun durur.</div>
+  <div class="hint desk">Enter LEVEL modunu başlatır · Esc oyunu durdurur · Backspace hedefi bırakır</div>
+  <div class="hint mob">Bir moda basınca telefonunun klavyesi açılır. Klavyeyi kapatırsan oyun durur.</div>
 </div></div>
 <div class="ov" id="board" hidden><div class="card">
   <h1 class="mid">İLK 10</h1>
-  <table class="lb"><thead><tr><th>#</th><th>İsim</th><th>Puan</th><th>Level</th><th>K/dk</th></tr></thead><tbody id="boardBody"></tbody></table>
+  <div class="tabs"><button class="tab tog" data-m="level" type="button">LEVEL</button> <button class="tab tog" data-m="endless" type="button">SONSUZ</button></div>
+  <table class="lb"><thead><tr><th>#</th><th>İsim</th><th>Puan</th><th class="c4">Level</th><th>K/dk</th></tr></thead><tbody id="boardBody"></tbody></table>
   <button class="go" id="back" type="button">GERİ</button>
   <div class="hint">Skorlar şimdilik sadece bu bilgisayarda tutuluyor.</div>
 </div></div>
@@ -98,15 +115,20 @@ h1.mid{font-size:clamp(36px,7vw,64px)}
   <div class="hint">Esc ya da Enter ile devam et</div>
 </div></div>
 <div class="ov" id="over" hidden><div class="card">
-  <h1>OYUN<br>BİTTİ</h1>
+  <h1 id="overTitle">OYUN<br>BİTTİ</h1>
   <div class="st">
-    <div><span>Puan</span><b id="fs">0</b></div><div><span>Rekor</span><b id="fb">0</b></div><div><span>Level</span><b id="fv">1</b></div>
+    <div><span>Puan</span><b id="fs">0</b></div><div><span id="fbL">Rekor</span><b id="fb">0</b></div><div><span id="fvL">Level</span><b id="fv">1</b></div>
     <div><span>Kelime/dk</span><b id="fw">0</b></div><div><span>Doğruluk</span><b id="fa">%0</b></div><div><span>En iyi kombo</span><b id="fc">x0</b></div>
   </div>
   <div id="entry" hidden><div class="big">İlk 10'a girdin! İsmini yaz:</div>
     <div class="row"><input id="pname" maxlength="14" autocomplete="off" spellcheck="false" aria-label="Oyuncu adı" placeholder="İsmin"><button class="go sm" id="save" type="button">KAYDET</button></div></div>
-  <table class="lb"><thead><tr><th>#</th><th>İsim</th><th>Puan</th><th>Level</th><th>K/dk</th></tr></thead><tbody id="overBoard"></tbody></table>
-  <button class="go" id="again" type="button">TEKRAR</button>
+  <div id="lbWrap"><table class="lb"><thead><tr><th>#</th><th>İsim</th><th>Puan</th><th class="c4">Level</th><th>K/dk</th></tr></thead><tbody id="overBoard"></tbody></table></div>
+  <div id="dailyBox" hidden>
+    <pre id="share"></pre>
+    <button class="go sm" id="copyShare" type="button">SONUCU KOPYALA</button>
+    <div class="hint" id="nextDaily"></div>
+  </div>
+  <div class="modes"><button class="go" id="again" type="button">TEKRAR</button> <button class="go alt" id="overMenu" type="button">ANA MENÜ</button></div>
   <div class="hint">ya da Enter’a bas</div>
 </div></div>
 <script src="js/three.min.js"></script>

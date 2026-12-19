@@ -23,8 +23,8 @@ const WORDS = [...new Set(('kar buz dağ taş toz kum yol göz kol ışık ateş
 const PAL = [
   { at: 0,  bg: 0xe8e0d3, floor: 0xd8cdbd, letter: 0x2a2a2f, key: 0x2c2c31, hemi: 0xfff4e4, gnd: 0xb8a890, sun: 0xffffff, rim: 0,   acc: 0xe3341f, hud: '#1d1d22' },
   { at: 10, bg: 0xe7c2b2, floor: 0xd4a594, letter: 0x2a2124, key: 0x2b2326, hemi: 0xffdccd, gnd: 0xa86f60, sun: 0xffe4d8, rim: .6,  acc: 0xe3341f, hud: '#1d1416' },
-  { at: 25, bg: 0x3b1210, floor: 0x2b0b0a, letter: 0x241416, key: 0x211416, hemi: 0x9a3a28, gnd: 0x200606, sun: 0xff9a80, rim: 1.6, acc: 0xff3a1a, hud: '#ffe9e2' },
-  { at: 50, bg: 0x2c1640, floor: 0x1c0d2c, letter: 0x1f1528, key: 0x1d1426, hemi: 0x7a40c0, gnd: 0x12061e, sun: 0xe2b0ff, rim: 2.2, acc: 0xff3de0, hud: '#f6e8ff' }
+  { at: 25, bg: 0x3b1210, floor: 0x2b0b0a, letter: 0xf3e3db, key: 0x211416, hemi: 0x9a3a28, gnd: 0x200606, sun: 0xff9a80, rim: 1.6, acc: 0xff3a1a, hud: '#ffe9e2' },
+  { at: 50, bg: 0x2c1640, floor: 0x1c0d2c, letter: 0xf1e7ff, key: 0x1d1426, hemi: 0x7a40c0, gnd: 0x12061e, sun: 0xe2b0ff, rim: 2.2, acc: 0xff3de0, hud: '#f6e8ff' }
 ];
 const palFor = c => { let p = PAL[0]; for (const q of PAL) if (c >= q.at) p = q; return p; };
 const cur = { bg: new T.Color(PAL[0].bg), floor: new T.Color(PAL[0].floor), letter: new T.Color(PAL[0].letter), key: new T.Color(PAL[0].key),
@@ -38,7 +38,7 @@ R.outputEncoding = T.sRGBEncoding; R.toneMapping = T.ACESFilmicToneMapping; R.to
 R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap;
 $('stage').appendChild(R.domElement);
 const scene = new T.Scene();
-scene.background = cur.bg.clone(); scene.fog = new T.Fog(cur.bg.clone(), 30, 75);
+scene.background = cur.bg.clone(); scene.fog = new T.Fog(cur.bg.clone(), 42, 110);
 const cam = new T.PerspectiveCamera(52, 1, .1, 300);
 const camBase = new T.Vector3(0, 3.9, 10.5), look = new T.Vector3(0, 2.1, -10);
 function resize() { const vv = window.visualViewport, w = innerWidth, h = Math.round(vv ? vv.height : innerHeight), a = w / h; R.setSize(w, h); cam.aspect = a;
@@ -187,17 +187,47 @@ const waveUsed = new Set();
 const pad = (n, l) => String(n).padStart(l, '0');
 const box = new T.BoxGeometry(1, 1, 1), plane = new T.PlaneGeometry(.18, .1);
 
+function lenRange(L, short) { return short ? [3, 5] : [Math.min(3 + Math.floor(L / 2), 7), Math.min(4 + L, 11)]; }
 function pickWord() {
-  // ileri dalgalarda arada bir (yaklaşık 4'te 1) kısa kelime gelsin
-  const short = wave >= 5 && Math.random() < .25;
-  const mn = short ? 3 : Math.min(3 + Math.floor(wave / 2), 7), mx = short ? 5 : Math.min(4 + wave, 11), used = new Set(words.filter(w => !w.dead).map(w => w.text[0]));
+  if (mode === 'daily') return dailyList[dailyIdx] || null; // günlük: herkese aynı sıra
+  // ileri levellerde arada bir (yaklaşık 4'te 1) kısa kelime gelsin
+  const L = lv(), short = L >= 5 && Math.random() < .25, [mn, mx] = lenRange(L, short), used = new Set(words.filter(w => !w.dead).map(w => w.text[0]));
   const ok = w => !used.has(w[0]) && !waveUsed.has(w);
   let pool = WORDS.filter(w => w.length >= mn && w.length <= mx && ok(w));
   if (!pool.length) pool = WORDS.filter(ok);
-  if (!pool.length) pool = WORDS.filter(w => !used.has(w[0])); // liste tükenirse tekrar izin ver
+  if (!pool.length) { waveUsed.clear(); pool = WORDS.filter(w => !used.has(w[0])); } // liste tükenirse baştan
   if (!pool.length) return null;
   const w = pool[Math.random() * pool.length | 0]; waveUsed.add(w); return w;
 }
+const MAX_LV = 12; // zorluk bu levelde tavan yapar
+// ---------- Modlar ----------
+let mode = 'level', playT = 0, runKills = 0, dailyList = [], dailyIdx = 0, dailyDate = '';
+const DAILY_SEC = 60;
+// o anki zorluk: level modunda level, sonsuzda her 20 sn'de bir, günlükte 3'ten başlayıp her 12 sn'de bir artar
+function lv() { if (mode === 'level') return wave; if (mode === 'endless') return Math.min(MAX_LV, 1 + Math.floor(playT / 20)); return Math.min(MAX_LV, 3 + Math.floor(playT / 12)); }
+// Türkiye saatiyle bugünün tarihi (YYYY-AA-GG) ve gece yarısına kalan süre
+const todayTR = () => new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
+function msToMidnightTR() { const n = Date.now() + 3 * 3600e3, d = new Date(n); d.setUTCHours(24, 0, 0, 0); return d - n; }
+const fmtHMS = ms => { const t = Math.max(0, Math.floor(ms / 1000)); return pad(t / 3600 | 0, 2) + ':' + pad((t / 60 | 0) % 60, 2) + ':' + pad(t % 60, 2); };
+const fmtMS = sec => (sec / 60 | 0) + ':' + pad(Math.floor(sec % 60), 2);
+// tarihe göre hep aynı sayıları veren rastgele üreteç
+function seeded(str) { let h = 1779033703 ^ str.length; for (let i = 0; i < str.length; i++) { h = Math.imul(h ^ str.charCodeAt(i), 3432918353); h = h << 13 | h >>> 19; }
+  return () => { h = Math.imul(h ^ h >>> 16, 2246822507); h = Math.imul(h ^ h >>> 13, 3266489909); h ^= h >>> 16; return (h >>> 0) / 4294967296; }; }
+function buildDaily(date) {
+  const r = seeded('yazyaz-' + date), list = [], used = new Set();
+  for (let i = 0; i < 160; i++) {
+    const L = Math.min(MAX_LV, 3 + Math.floor(i / 5)), short = L >= 5 && r() < .25, [mn, mx] = lenRange(L, short), recent = list.slice(-3).map(w => w[0]);
+    let pool = WORDS.filter(w => w.length >= mn && w.length <= mx && !used.has(w) && !recent.includes(w[0]));
+    if (!pool.length) pool = WORDS.filter(w => !used.has(w));
+    const w = pool[r() * pool.length | 0]; used.add(w); list.push(w);
+  }
+  return list;
+}
+const Daily = {
+  key: 'yazyaz-gunluk',
+  get() { try { const d = JSON.parse(localStorage.getItem(this.key) || 'null'); return d && d.date === todayTR() ? d : null; } catch (e) { return null; } },
+  set(d) { try { localStorage.setItem(this.key, JSON.stringify(d)); } catch (e) {} }
+};
 const ROWS_Y = [1.0, 3.8]; let MAXW = 9, HALF = 6.6;
 function spawnWord() {
   const text = pickWord(); if (!text) return false;
@@ -217,8 +247,8 @@ function spawnWord() {
   const grp = new T.Group(); let cx = -raw / 2;
   const letters = gs.map(g => { const m = new T.Mesh(g.geo, matLetter); m.castShadow = true; m.position.x = cx + g.adv / 2; cx += g.adv + gap; grp.add(m); return m; });
   grp.scale.setScalar(sc);
-  const w = { text, grp, letters, typed: 0, x0, row, sc, z: Z_START, sp: (6.2 + Math.min(wave, 25) * .7) * (Z_END - Z_START) / 72.9 /* 1. dalga ~10,5 sn; hız 25. dalgada tavan yapar */, born: 0, ph: Math.random() * 6, kick: 0, jit: 0, w: total, dead: false };
-  grp.position.set(x0, ROWS_Y[row], w.z); scene.add(grp); words.push(w); return true;
+  const w = { text, grp, letters, typed: 0, x0, row, sc, z: Z_START, sp: (6.9 + (Math.min(lv(), MAX_LV) - 1) * 1.53) * (Z_END - Z_START) / 72.9 /* level 1 ~10,5 sn, level 12'de ~3 sn ile tavan */, born: 0, ph: Math.random() * 6, kick: 0, jit: 0, w: total, dead: false };
+  grp.position.set(x0, ROWS_Y[row], w.z); scene.add(grp); words.push(w); if (mode === 'daily') dailyIdx++; return true;
 }
 function setTarget(w) {
   if (target) for (const m of target.letters) if (m.material === matNext) m.material = matLetter;
@@ -238,13 +268,13 @@ function chunkBurst(pos, n, spd, size, accFrac = .25) {
     m.position.set(pos.x + (Math.random() - .5) * SIZE * .7, pos.y + Math.random() * SIZE, pos.z + (Math.random() - .5) * .5);
     m.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6); m.castShadow = true; scene.add(m);
     const a = Math.random() * Math.PI * 2;
-    chunks.push({ m, vx: Math.cos(a) * spd * (.4 + Math.random()), vy: spd * (.5 + Math.random() * 1.1), vz: spd * (.2 + Math.random() * .9), rx: (Math.random() - .5) * 14, ry: (Math.random() - .5) * 14, life: 1.6 + Math.random() * .8, s0: m.scale.clone() });
+    chunks.push({ m, vx: Math.cos(a) * spd * (.4 + Math.random()), vy: spd * (.5 + Math.random() * 1.1), vz: spd * (-.35 + Math.random() * .75), rx: (Math.random() - .5) * 14, ry: (Math.random() - .5) * 14, life: 1 + Math.random() * .6, s0: m.scale.clone() });
   }
   while (chunks.length > 450) { const c = chunks.shift(); scene.remove(c.m); }
 }
 function smoke(pos, n, big = 1) {
   big *= fxScale(pos, 16);
-  for (let i = 0; i < n; i++) { const mat = new T.SpriteMaterial({ map: smokeTex, color: 0xffffff, transparent: true, depthWrite: false, opacity: .95 });
+  for (let i = 0; i < n; i++) { const mat = new T.SpriteMaterial({ map: smokeTex, color: 0xffffff, transparent: true, depthWrite: false, opacity: .7 });
     const s = new T.Sprite(mat); s.position.set(pos.x + (Math.random() - .5) * 1.4 * big, pos.y + Math.random() * 1.2 * big, pos.z + .4); scene.add(s);
     puffs.push({ s, mat, life: 0, dur: .5 + Math.random() * .35, s0: (.5 + Math.random() * .6) * big, s1: (1.8 + Math.random() * 1.2) * big, vx: (Math.random() - .5) * 2, vy: .8 + Math.random() }); }
 }
@@ -282,7 +312,7 @@ function killWord(w, good) {
   V.set(w.grp.position.x, w.grp.position.y + SIZE * .5, w.grp.position.z);
   chunkBurst(V, good ? 8 : 20, 8, .45, .4); smoke(V, good ? 6 : 9, 1.6); ring(V);
   const big = w.text.length >= 7 || combo >= 25;
-  if (good) { const mult = 1 + Math.floor(combo / 10), p = w.text.length * 10 * mult; score += p;
+  if (good) { runKills++; const mult = 1 + Math.floor(combo / 10), p = w.text.length * 10 * mult; score += p;
     const side = Math.random() < .5 ? -1 : 1;
     pop(KILL[Math.random() * KILL.length | 0], popSpot(w, side), big ? 1.5 : 1.2, '#ffffff', '#d71e12', .6);
     pop('+' + p, popSpot(w, -side), .7, '#ff4a2a', '#ffffff', .6);
@@ -315,7 +345,7 @@ addEventListener('keydown', e => {
   if (!$('board').hidden) { if (e.key === 'Escape' || e.key === 'Enter') { e.preventDefault(); closeBoard(); } return; }
   if (e.key === 'Escape') { e.preventDefault(); if (state === 'play') pause(); else if (state === 'pause') resume(); return; }
   if (state === 'pause') { if (e.key === 'Enter') { e.preventDefault(); resume(); } return; }
-  if (state !== 'play') { if (e.key === 'Enter') { e.preventDefault(); start(); } return; }
+  if (state !== 'play') { if (e.key === 'Enter') { e.preventDefault(); if (state === 'over' && mode === 'daily') $('overMenu').click(); else if (!$('over').hidden) $('again').click(); else start('level'); } return; }
   if (e.key === 'Backspace') { if (e.target !== kin) e.preventDefault(); setTarget(null); return; }
   if (e.target === kin) return; // mobilde harfler yazı kutusundan okunur
   if (e.key.length === 1 && e.key !== ' ') { e.preventDefault(); onKey(e.key); }
@@ -338,55 +368,97 @@ if (TOUCH) { kb.visible = false; R.domElement.addEventListener('pointerdown', ()
 // ---------- Akış ----------
 let bannerT = 0;
 function banner(txt, cls = '') { const b = $('banner'); b.textContent = txt; b.className = ''; void b.offsetWidth; b.className = 'show ' + cls; }
-function startWave(n) { wave = n; waveUsed.clear(); toSpawn = 4 + n * 2; spawnT = 1.6; waveGap = 0; banner('LEVEL ' + n); $('wave').textContent = n; }
-function start() {
-  A(); for (const w of words) scene.remove(w.grp); words = []; target = null;
-  score = shownScore = 0; shield = 100; combo = maxCombo = correct = errors = 0; startT = performance.now();
-  state = 'play'; $('menu').hidden = true; $('over').hidden = true; startWave(1); mobileKeys();
+function startWave(n) { wave = n; waveUsed.clear(); toSpawn = 6 + n; spawnT = 1.6; waveGap = 0; banner('LEVEL ' + n); $('wave').textContent = n; }
+function start(m = mode) {
+  if (m === 'daily' && Daily.get()) { showMenu(); return; } // günlük: günde tek hak
+  mode = m; A(); for (const w of words) scene.remove(w.grp); words = []; target = null;
+  score = shownScore = 0; shield = 100; combo = maxCombo = correct = errors = 0; startT = performance.now(); playT = 0; runKills = 0;
+  state = 'play'; $('menu').hidden = true; $('over').hidden = true;
+  if (mode === 'level') { $('waveLbl').textContent = 'LEVEL'; startWave(1); }
+  else {
+    wave = 1; waveUsed.clear(); toSpawn = Infinity; spawnT = 1.2; waveGap = 0;
+    if (mode === 'daily') { dailyDate = todayTR(); dailyList = buildDaily(dailyDate); dailyIdx = 0; saveDailyProgress(); $('waveLbl').textContent = 'KALAN'; banner('GÜNLÜK · 60 SN'); }
+    else { $('waveLbl').textContent = 'SÜRE'; banner('SONSUZ'); }
+  }
+  mobileKeys();
+}
+function saveDailyProgress(done = false) {
+  const min = Math.max(1 / 60, playT / 60);
+  Daily.set({ date: dailyDate, score, kills: runKills, wpm: Math.round(correct / 5 / min), acc: Math.round(100 * correct / Math.max(1, correct + errors)), combo: maxCombo, done });
 }
 // ---------- Skor tablosu (şimdilik bu bilgisayarda; ileride sunucuya bağlanacak) ----------
 const Scores = {
-  key: 'ka3d-scores',
-  async top() { try { const l = JSON.parse(localStorage.getItem(this.key) || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } },
-  async add(entry) { const l = await this.top(); l.push(entry); l.sort((a, b) => b.score - a.score); const t = l.slice(0, 10);
-    try { localStorage.setItem(this.key, JSON.stringify(t)); } catch (e) {} return t; }
+  keys: { level: 'ka3d-scores', endless: 'yazyaz-sonsuz' },
+  async top(m) { try { const l = JSON.parse(localStorage.getItem(this.keys[m]) || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } },
+  async add(m, entry) { const l = await this.top(m); l.push(entry); l.sort((a, b) => b.score - a.score); const t = l.slice(0, 10);
+    try { localStorage.setItem(this.keys[m], JSON.stringify(t)); } catch (e) {} return t; }
 };
 const qualifies = (l, sc) => sc > 0 && (l.length < 10 || sc > l[l.length - 1].score);
-function renderBoard(tbody, list, hiId) {
+function renderBoard(tbody, list, m, hiId) {
+  tbody.closest('table').querySelector('.c4').textContent = m === 'endless' ? 'Süre' : 'Level';
   tbody.textContent = '';
   if (!list.length) { const tr = tbody.insertRow(), td = tr.insertCell(); td.colSpan = 5; td.className = 'empty'; td.textContent = 'Henüz skor yok. İlk sen ol!'; return; }
   list.forEach((e, i) => { const tr = tbody.insertRow(); if (e.id === hiId) tr.className = 'me';
-    [i + 1, e.name, pad(e.score, 5), e.wave, e.wpm].forEach(v => { tr.insertCell().textContent = String(v); }); });
+    [i + 1, e.name, pad(e.score, 5), m === 'endless' ? fmtMS(e.time || 0) : e.wave, e.wpm].forEach(v => { tr.insertCell().textContent = String(v); }); });
 }
 let lastRun = null;
-async function gameOver() {
-  state = 'over'; for (const w of words) if (!w.dead) killWord(w, false);
-  const min = Math.max(1 / 60, (performance.now() - startT) / 60000), wpm = Math.round(correct / 5 / min), acc = Math.round(100 * correct / Math.max(1, correct + errors));
-  lastRun = { id: Date.now() + '-' + Math.random().toString(36).slice(2, 7), score, wave, wpm, acc, combo: maxCombo, date: new Date().toLocaleDateString('tr-TR') };
-  const list = await Scores.top(), best = Math.max(score, list[0] ? list[0].score : 0);
-  $('fs').textContent = pad(score, 5); $('fb').textContent = pad(best, 5); $('fw').textContent = wpm;
-  $('fa').textContent = '%' + acc; $('fc').textContent = 'x' + maxCombo; $('fv').textContent = wave;
-  const q = qualifies(list, score); $('entry').hidden = !q; renderBoard($('overBoard'), list);
+async function gameOver(reason = 'shield') {
+  if (state === 'over') return;
+  state = 'over'; for (const w of words) if (!w.dead) { if (reason === 'time') { w.dead = true; w.grp.getWorldPosition(V); chunkBurst(V, 10, 5, .35); scene.remove(w.grp); } else killWord(w, false); }
+  target = null; if (reason === 'time') { SFX.clear(); banner('SÜRE BİTTİ!', 'good'); }
+  const min = Math.max(1 / 60, playT / 60), wpm = Math.round(correct / 5 / min), acc = Math.round(100 * correct / Math.max(1, correct + errors));
+  $('overTitle').innerHTML = reason === 'time' ? 'SÜRE<br>BİTTİ' : 'OYUN<br>BİTTİ';
+  $('fs').textContent = pad(score, 5); $('fw').textContent = wpm; $('fa').textContent = '%' + acc; $('fc').textContent = 'x' + maxCombo;
+  const daily = mode === 'daily'; $('dailyBox').hidden = !daily; $('lbWrap').hidden = daily; $('again').hidden = daily; $('entry').hidden = true;
+  if (daily) {
+    saveDailyProgress(true);
+    $('fbL').textContent = 'Kelime'; $('fb').textContent = runKills; $('fvL').textContent = 'Süre'; $('fv').textContent = fmtMS(Math.min(playT, DAILY_SEC));
+    const d = new Date(dailyDate + 'T12:00:00Z').toLocaleDateString('tr-TR');
+    $('share').textContent = `YAZYAZ Günlük · ${d}\n⚡ ${score} puan · ${runKills} kelime\n⌨️ ${wpm} kelime/dk · %${acc} doğruluk\nyazyaz.cihang.dev`;
+    setTimeout(() => { $('over').hidden = false; $('copyShare').focus(); }, 900); return;
+  }
+  lastRun = { id: Date.now() + '-' + Math.random().toString(36).slice(2, 7), score, wave, time: Math.round(playT), wpm, acc, combo: maxCombo, date: new Date().toLocaleDateString('tr-TR') };
+  const list = await Scores.top(mode), best = Math.max(score, list[0] ? list[0].score : 0);
+  $('fbL').textContent = 'Rekor'; $('fb').textContent = pad(best, 5);
+  $('fvL').textContent = mode === 'endless' ? 'Süre' : 'Level'; $('fv').textContent = mode === 'endless' ? fmtMS(playT) : wave;
+  const q = qualifies(list, score); $('entry').hidden = !q; renderBoard($('overBoard'), list, mode);
   if (q) { let nm = ''; try { nm = localStorage.getItem('ka-name') || ''; } catch (e) {} $('pname').value = nm; }
   setTimeout(() => { $('over').hidden = false; (q ? $('pname') : $('again')).focus(); }, 900);
 }
 async function saveName() {
   if (!lastRun || $('entry').hidden) return;
   const name = ($('pname').value.trim() || 'İsimsiz').slice(0, 14); try { localStorage.setItem('ka-name', name); } catch (e) {}
-  const list = await Scores.add({ ...lastRun, name }); $('entry').hidden = true; renderBoard($('overBoard'), list, lastRun.id); $('again').focus();
+  const list = await Scores.add(mode, { ...lastRun, name }); $('entry').hidden = true; renderBoard($('overBoard'), list, mode, lastRun.id); $('again').focus();
 }
 $('save').onclick = saveName;
 $('pname').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); saveName(); } e.stopPropagation(); });
-async function openBoard() { renderBoard($('boardBody'), await Scores.top()); $('menu').hidden = true; $('board').hidden = false; $('back').focus(); }
-function closeBoard() { $('board').hidden = true; $('menu').hidden = false; $('start').focus(); }
-$('showBoard').onclick = openBoard; $('back').onclick = closeBoard;
-$('start').onclick = start; $('again').onclick = start;
+let boardMode = 'level';
+async function openBoard(m = boardMode) { boardMode = m; renderBoard($('boardBody'), await Scores.top(m), m);
+  for (const b of document.querySelectorAll('.tab')) b.classList.toggle('on', b.dataset.m === m); $('menu').hidden = true; $('board').hidden = false; $('back').focus(); }
+function closeBoard() { $('board').hidden = true; showMenu(); }
+for (const b of document.querySelectorAll('.tab')) b.onclick = () => openBoard(b.dataset.m);
+$('showBoard').onclick = () => openBoard(); $('back').onclick = closeBoard;
+$('start').onclick = () => start('level'); $('mEndless').onclick = () => start('endless'); $('mDaily').onclick = () => start('daily');
+$('again').onclick = () => start(mode); $('overMenu').onclick = () => { $('over').hidden = true; for (const w of words) scene.remove(w.grp); words = []; state = 'menu'; showMenu(); };
 $('again').addEventListener('click', () => { if (!$('entry').hidden) saveName(); }, true);
+$('overMenu').addEventListener('click', () => { if (!$('entry').hidden) saveName(); }, true);
+$('copyShare').onclick = async () => { const t = $('share').textContent; let ok = false;
+  try { await navigator.clipboard.writeText(t); ok = true; } catch (e) { const r = document.createRange(); r.selectNodeContents($('share')); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); try { ok = document.execCommand('copy'); } catch (er) {} }
+  $('copyShare').textContent = ok ? 'KOPYALANDI ✓' : 'Seçip kopyala'; };
+// ana menü ve günlük durum
+function showMenu() { $('menu').hidden = false; refreshDaily(); $('start').focus(); }
+function refreshDaily() {
+  const d = Daily.get(), btn = $('mDaily'); btn.disabled = !!d; btn.textContent = d ? 'GÜNLÜK ✓' : 'GÜNLÜK';
+  $('dailyStat').textContent = d ? `Bugünkü skorun: ${d.score} · Yeni günlük ${fmtHMS(msToMidnightTR())} sonra` : '60 saniye · günde tek hak · her gece 00:00’da yenilenir';
+  if (!$('over').hidden) $('nextDaily').textContent = 'Yeni günlük ' + fmtHMS(msToMidnightTR()) + ' sonra';
+}
+setInterval(() => { if (!$('menu').hidden || !$('over').hidden) refreshDaily(); }, 1000);
+refreshDaily();
 let pausedAt = 0;
 function pause() { state = 'pause'; pausedAt = performance.now(); $('pause').hidden = false; }
 function resume() { state = 'play'; startT += performance.now() - pausedAt; $('pause').hidden = true; mobileKeys(); }
 $('pauseBtn').onclick = () => { if (state === 'play') pause(); };
-$('resume').onclick = resume; $('tomenu').onclick = () => { for (const w of words) scene.remove(w.grp); words = []; target = null; state = 'menu'; $('pause').hidden = true; $('menu').hidden = false; };
+$('resume').onclick = resume; $('tomenu').onclick = () => { if (mode === 'daily') saveDailyProgress(true); for (const w of words) scene.remove(w.grp); words = []; target = null; state = 'menu'; $('pause').hidden = true; showMenu(); };
 addEventListener('blur', () => { if (state === 'play') pause(); });
 
 
@@ -395,23 +467,25 @@ const ease = (a, b, k) => a + (b - a) * k;
 function update(dt, rdt) {
   clock += dt;
   if (state === 'play') {
-    if (toSpawn > 0) { spawnT -= dt; if (spawnT <= 0 && spawnWord()) { toSpawn--; spawnT = Math.max(.85, 2.7 - wave * .16) * (.75 + Math.random() * .5); } }
-    else if (!words.some(w => !w.dead)) { if (waveGap === 0) { waveGap = 2.4; banner('BÖLÜM TAMAMLANDI!', 'good'); SFX.clear(); shield = Math.min(100, shield + 25); } else if ((waveGap -= dt) <= 0) startWave(wave + 1); }
+    playT += rdt;
+    if (mode === 'daily') { if (Math.floor(playT) !== Math.floor(playT - rdt)) saveDailyProgress(); if (playT >= DAILY_SEC) { gameOver('time'); return; } }
+    if (toSpawn > 0) { spawnT -= dt; if (spawnT <= 0 && spawnWord()) { toSpawn--; spawnT = Math.max(.85, 2.7 - Math.min(lv(), MAX_LV) * .16) * (.75 + Math.random() * .5); } }
+    else if (mode === 'level' && !words.some(w => !w.dead)) { if (waveGap === 0) { waveGap = 2.4; banner('BÖLÜM TAMAMLANDI!', 'good'); SFX.clear(); shield = Math.min(100, shield + 25); } else if ((waveGap -= dt) <= 0) startWave(wave + 1); }
   }
   for (const w of words) { if (w.dead) continue;
-    w.z += w.sp * dt * (state === 'play' ? 1 : 0); w.born = Math.min(1, w.born + dt * 4);
+    w.z += w.sp * dt * (state === 'play' ? 1 : 0); w.born = Math.min(1, w.born + dt * 7);
     w.kick = Math.max(0, w.kick - dt * 6); w.jit = Math.max(0, w.jit - dt * 4);
     w.grp.position.set(w.x0 + Math.sin(clock * 40) * w.jit * .25, ROWS_Y[w.row] + Math.sin(clock * 2 + w.ph) * .15, w.z);
     w.grp.scale.setScalar(w.sc * (1 + w.kick * .08) * (1 - Math.pow(1 - w.born, 3)));
     for (const m of w.letters) if (m.userData.cr > 0) { m.userData.cr = Math.max(0, m.userData.cr - dt * 5); m.position.x = m.userData.bx + Math.sin(clock * 70) * m.userData.cr * .07; } w.grp.rotation.y = Math.sin(clock * 1.3 + w.ph) * .06 - w.grp.position.x * .015;
-    if (state === 'play' && w.z > Z_END) { const dmg = 12 + w.text.length * 2; killWord(w, false); combo = 0; shield -= dmg; flash = 1; lineMat.opacity = 1; if (shield <= 0) { shield = 0; gameOver(); } }
+    if (state === 'play' && w.z > Z_END) { const dmg = 12 + w.text.length * 2; killWord(w, false); combo = 0; shield -= dmg; flash = 1; lineMat.opacity = 1; if (shield <= 0) { shield = 0; gameOver('shield'); } }
   }
   words = words.filter(w => !w.dead);
   for (const c of chunks) { c.life -= dt; c.vy -= 22 * dt; c.m.position.x += c.vx * dt; c.m.position.y += c.vy * dt; c.m.position.z += c.vz * dt;
     if (c.m.position.y < c.m.scale.y * .5) { c.m.position.y = c.m.scale.y * .5; c.vy *= -.35; c.vx *= .7; c.vz *= .7; c.rx *= .6; c.ry *= .6; }
     c.m.rotation.x += c.rx * dt; c.m.rotation.y += c.ry * dt; if (c.life < .5) c.m.scale.copy(c.s0).multiplyScalar(Math.max(0, c.life / .5)); if (c.life <= 0) scene.remove(c.m); }
   chunks = chunks.filter(c => c.life > 0);
-  for (const p of puffs) { p.life += dt; const k = p.life / p.dur; p.s.scale.setScalar(ease(p.s0, p.s1, 1 - Math.pow(1 - Math.min(k, 1), 3))); p.s.position.x += p.vx * dt; p.s.position.y += p.vy * dt; p.mat.opacity = .95 * (1 - k); if (k >= 1) { scene.remove(p.s); p.mat.dispose(); } }
+  for (const p of puffs) { p.life += dt; const k = p.life / p.dur; p.s.scale.setScalar(ease(p.s0, p.s1, 1 - Math.pow(1 - Math.min(k, 1), 3))); p.s.position.x += p.vx * dt; p.s.position.y += p.vy * dt; p.mat.opacity = .7 * (1 - k); if (k >= 1) { scene.remove(p.s); p.mat.dispose(); } }
   puffs = puffs.filter(p => p.life < p.dur);
   for (const p of pops) { p.life += rdt; const k = p.life / p.dur, a = Math.min(1, p.life / .12), sc = p.h * (p.life < .12 ? .3 + .85 * Math.sin(a * Math.PI * .5) : 1 + .15 * (1 - Math.min(1, (p.life - .12) / .15)));
     p.s.scale.set(sc * p.ar, sc, 1); p.s.position.y += p.vy * rdt; p.mat.opacity = k > .6 ? 1 - (k - .6) / .4 : 1; if (k >= 1) { scene.remove(p.s); p.mat.dispose(); } }
@@ -449,6 +523,11 @@ function hud(rdt) {
   shownScore = score - shownScore < 2 ? score : Math.round(ease(shownScore, score, Math.min(1, rdt * 12)));
   $('score').textContent = pad(shownScore, 5); $('combo').textContent = 'x' + combo; $('combo').style.opacity = combo > 1 ? 1 : .35;
   const accN = correct + errors ? Math.round(100 * correct / (correct + errors)) : 100; $('acc').textContent = '%' + accN; $('accBox').classList.toggle('low', accN < 85);
+  if (state === 'play' || state === 'pause') {
+    if (mode === 'endless') $('wave').textContent = fmtMS(playT);
+    else if (mode === 'daily') { const left = Math.max(0, Math.ceil(DAILY_SEC - playT)); $('wave').textContent = left; $('wave').classList.toggle('hot', left <= 10); }
+    else $('wave').classList.remove('hot');
+  }
   $('shield').style.width = shield + '%'; $('shield').classList.toggle('low', shield <= 30);
   $('flash').style.opacity = flash * .45;
 }

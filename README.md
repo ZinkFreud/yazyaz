@@ -6,13 +6,18 @@ Kelimeler uzaktan sana doğru gelir. Yazdığın her harf çatlar, kelime bitinc
 
 **Oyna:** https://yazyaz.cihang.dev
 
+## Modlar
+
+- **LEVEL:** bölüm bölüm ilerle. Zorluk 12. levelde tavan yapar.
+- **SONSUZ:** level arası yok, kelimeler durmadan gelir ve giderek hızlanır.
+- **GÜNLÜK:** 60 saniye, günde tek hak. Aynı gün herkes aynı kelimeleri görür, her gece 00:00'da (Türkiye saati) yenilenir. Sonucu kopyalayıp paylaşabilirsin.
+
 ## Özellikler
 
 - Türkçe kelimeler ve Türkçe Q klavye (Ğ, Ü, Ş, İ, Ö, Ç)
-- Sonsuz level sistemi (LEVEL 1, 2, 3, ...), hız 25. levelde tavan yapar
 - Kombo ile değişen sahne renkleri
 - Anlık doğruluk göstergesi
-- İlk 10 skor tablosu (şimdilik tarayıcıda tutuluyor)
+- LEVEL ve SONSUZ için ayrı ilk 10 skor tablosu (şimdilik tarayıcıda tutuluyor)
 - Açılıp kapatılabilen ses efektleri
 
 ## Kontroller
@@ -20,7 +25,7 @@ Kelimeler uzaktan sana doğru gelir. Yazdığın her harf çatlar, kelime bitinc
 - **Yazmak:** kelimeyi yaz, ilk harf hedefi seçer
 - **Esc:** oyunu durdur / devam et
 - **Backspace:** hedeflenen kelimeyi bırak
-- **Enter:** oyunu başlat
+- **Enter:** LEVEL modunu başlat
 - **Telefonda:** BAŞLA'ya basınca telefonun klavyesi açılır, kelimeleri onunla yazarsın. Klavyeyi kapatınca ya da Durdur'a basınca oyun durur.
 
 ## Teknik
