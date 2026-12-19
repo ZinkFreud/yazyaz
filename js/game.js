@@ -81,18 +81,26 @@ const matNext = new T.MeshStandardMaterial({ color: cur.letter, roughness: .5, e
 const matChunk = new T.MeshStandardMaterial({ color: cur.letter, roughness: .6 });
 const matChunkAcc = new T.MeshStandardMaterial({ color: cur.acc, emissive: cur.acc, emissiveIntensity: .6, roughness: .5 });
 // çatlak dokusu: yazılan harf kaybolmaz, üzerinde parlayan çatlaklar belirir
+// çatlak dokuları: aynı çatlak deseni iki kez çizilir
+//  - map: beyaz zemin, koyu çizgi -> açık renkli harflerde çatlak koyu görünür
+//  - emissiveMap: siyah zemin, beyaz çizgi -> koyu harflerde çatlak parlar
 function crackTex(seed) {
   let r = seed * 9301 + 49297; const rnd = () => ((r = (r * 9301 + 49297) % 233280) / 233280);
-  const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
-  x.fillStyle = '#000'; x.fillRect(0, 0, 256, 256); x.strokeStyle = '#fff'; x.lineCap = 'round'; x.lineJoin = 'round';
-  const branch = (px, py, ang, len, wdt, depth) => { x.lineWidth = wdt; x.beginPath(); x.moveTo(px, py);
-    for (let k = 0; k < len; k++) { ang += (rnd() - .5) * .9; px += Math.cos(ang) * 9; py += Math.sin(ang) * 9; x.lineTo(px, py);
-      if (depth < 2 && rnd() < .12) { x.stroke(); branch(px, py, ang + (rnd() < .5 ? -1 : 1) * (.6 + rnd() * .6), len * .5 | 0, wdt * .6, depth + 1); x.lineWidth = wdt; x.beginPath(); x.moveTo(px, py); } }
-    x.stroke(); };
-  const cx = 90 + rnd() * 76, cy = 90 + rnd() * 76; for (let k = 0; k < 6; k++) branch(cx, cy, k / 6 * Math.PI * 2 + rnd() * .6, 9 + rnd() * 8 | 0, 4.5, 0);
-  const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(.55, .55); t.offset.set(-.25, -.1); return t;
+  const lines = [];
+  const branch = (px, py, ang, len, wdt, depth) => { let pts = [[px, py]];
+    for (let k = 0; k < len; k++) { ang += (rnd() - .5) * .9; px += Math.cos(ang) * 9; py += Math.sin(ang) * 9; pts.push([px, py]);
+      if (depth < 2 && rnd() < .12) { lines.push([pts, wdt]); pts = [[px, py]]; branch(px, py, ang + (rnd() < .5 ? -1 : 1) * (.6 + rnd() * .6), len * .5 | 0, wdt * .6, depth + 1); } }
+    lines.push([pts, wdt]); };
+  const cx = 90 + rnd() * 76, cy = 90 + rnd() * 76; for (let k = 0; k < 6; k++) branch(cx, cy, k / 6 * Math.PI * 2 + rnd() * .6, 9 + rnd() * 8 | 0, 5, 0);
+  const draw = (bg, fg, extra) => { const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
+    x.fillStyle = bg; x.fillRect(0, 0, 256, 256); x.strokeStyle = fg; x.lineCap = 'round'; x.lineJoin = 'round';
+    for (const [pts, w] of lines) { x.lineWidth = w + extra; x.beginPath(); pts.forEach(([a, b], i) => i ? x.lineTo(a, b) : x.moveTo(a, b)); x.stroke(); }
+    const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(.55, .55); t.offset.set(-.25, -.1); return t; };
+  const map = draw('#fff', '#1a0a0a', 1.5); map.encoding = T.sRGBEncoding;
+  return { map, emis: draw('#000', '#fff', 0) };
 }
-const crackMats = [1, 2, 3].map(i => new T.MeshStandardMaterial({ color: cur.letter, roughness: .65, emissive: cur.acc, emissiveMap: crackTex(i), emissiveIntensity: 1.6 }));
+const crackMats = [1, 2, 3].map(i => { const t = crackTex(i); return new T.MeshStandardMaterial({ color: cur.letter, roughness: .65, map: t.map, emissive: cur.acc, emissiveMap: t.emis, emissiveIntensity: 1.6 }); });
+const lum = c => .3 * c.r + .59 * c.g + .11 * c.b; // harf rengi açık mı koyu mu
 
 // ---------- Dokular ----------
 function canvasTex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
@@ -367,7 +375,9 @@ if (TOUCH) { kb.visible = false; R.domElement.addEventListener('pointerdown', ()
 
 // ---------- Akış ----------
 let bannerT = 0;
-function banner(txt, cls = '') { const b = $('banner'); b.textContent = txt; b.className = ''; void b.offsetWidth; b.className = 'show ' + cls; }
+function banner(txt, cls = '') { const b = $('banner'); b.textContent = txt; b.className = ''; void b.offsetWidth; b.className = 'show ' + cls;
+  // animasyonu kapalı bilgisayarlarda (Windows'ta "Animasyon efektleri" kapalıyken) yazı ekranda kalmasın: süre dolunca kesin kaldır
+  clearTimeout(bannerT); bannerT = setTimeout(() => { b.className = ''; }, 1700); }
 function startWave(n) { wave = n; waveUsed.clear(); toSpawn = 6 + n; spawnT = 1.6; waveGap = 0; banner('LEVEL ' + n); $('wave').textContent = n; }
 function start(m = mode) {
   if (m === 'daily' && Daily.get()) { showMenu(); return; } // günlük: günde tek hak
@@ -545,9 +555,13 @@ function applyPalette(rdt) {
   cur.bg.lerp(tmpC.set(p.bg), k); cur.floor.lerp(tmpC.set(p.floor), k); cur.letter.lerp(tmpC.set(p.letter), k); cur.key.lerp(tmpC.set(p.key), k);
   cur.hemi.lerp(tmpC.set(p.hemi), k); cur.gnd.lerp(tmpC.set(p.gnd), k); cur.sun.lerp(tmpC.set(p.sun), k); cur.acc.lerp(tmpC.set(p.acc), k); cur.rim = ease(cur.rim, p.rim, k);
   scene.background.copy(cur.bg); scene.fog.color.copy(cur.bg); floorMat.color.copy(cur.floor);
-  matLetter.color.copy(cur.letter); matNext.color.copy(cur.letter); matNext.emissive.copy(cur.acc); matNext.emissiveIntensity = .55 + .35 * Math.sin(clock * 9);
+  matLetter.color.copy(cur.letter);
+  // sıradaki harf: her sahnede belli olsun diye vurgu renginin kendisi, hafif nabız gibi parlar
+  matNext.color.copy(cur.acc); matNext.emissive.copy(cur.acc); matNext.emissiveIntensity = .25 + .2 * Math.sin(clock * 9);
   matChunk.color.copy(cur.letter); matChunkAcc.color.copy(cur.acc); matChunkAcc.emissive.copy(cur.acc);
-  for (const cm of crackMats) { cm.color.copy(cur.letter); cm.emissive.copy(cur.acc); }
+  // çatlamış harf: vurgu rengine doğru boyanır; açık harflerde çatlaklar koyu çizgi, koyu harflerde parlayan çizgi
+  const light = Math.min(1, Math.max(0, (lum(cur.letter) - .15) / .5));
+  for (const cm of crackMats) { cm.color.copy(cur.letter).lerp(cur.acc, .12 + light * .23); cm.emissive.copy(cur.acc); cm.emissiveIntensity = 1.6 - light * 1.3; }
   hemi.color.copy(cur.hemi); hemi.groundColor.copy(cur.gnd); sun.color.copy(cur.sun); rim.color.copy(cur.acc); rim.intensity = cur.rim * 2.2;
   lineMat.color.copy(cur.acc); lineMat.opacity = ease(lineMat.opacity, .3 + .1 * Math.sin(clock * 3), Math.min(1, rdt * 3));
   document.documentElement.style.setProperty('--hud', p.hud);
