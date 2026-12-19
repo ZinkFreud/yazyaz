@@ -394,46 +394,81 @@ const Scores = {
     try { localStorage.setItem(this.keys[m], JSON.stringify(t)); } catch (e) {} return t; }
 };
 const qualifies = (l, sc) => sc > 0 && (l.length < 10 || sc > l[l.length - 1].score);
+// ---------- Ortak skor tablosu (Supabase) ----------
+// Bu anahtar herkese açık "publishable" anahtardır; tabloda sadece okuma ve ekleme izni var (RLS).
+const SB_URL = 'https://njeyszvhbgprummzjzds.supabase.co', SB_KEY = 'sb_publishable_KMhBWU2GLJXbycCLvAXu-A_ebs14aqx';
+let online = true;
+const Online = {
+  async top(m, day) {
+    let q = `${SB_URL}/rest/v1/scores?select=id,name,score,level,time_s,wpm,acc,combo&mode=eq.${m}&order=score.desc,created_at.asc&limit=10`;
+    if (m === 'daily') q += `&day=eq.${day}`;
+    const r = await fetch(q, { headers: { apikey: SB_KEY } }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json();
+  },
+  async add(row) {
+    const r = await fetch(`${SB_URL}/rest/v1/scores`, { method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json', Prefer: 'return=representation' }, body: JSON.stringify(row) });
+    if (!r.ok) throw new Error('HTTP ' + r.status); return r.json();
+  }
+};
+// önce sunucudan dene; bağlantı yoksa bu cihazdaki tabloya düş
+async function fetchTop(m) {
+  try { const rows = await Online.top(m, todayTR()); online = true; return rows; }
+  catch (e) { online = false; return m === 'daily' ? [] : (await Scores.top(m)).map(e => ({ ...e, level: e.wave, time_s: e.time })); }
+}
+async function submitScore(m, row) {
+  try { const r = await Online.add(row); online = true; return r[0] && r[0].id; }
+  catch (e) { online = false; if (m === 'daily') return null;
+    const id = 'l' + Date.now(); await Scores.add(m, { id, name: row.name, score: row.score, wave: row.level, time: row.time_s, wpm: row.wpm, acc: row.acc, combo: row.combo }); return id; }
+}
+const netText = () => online ? 'Herkesin skorları · ilk 10' : 'Sunucuya ulaşılamadı: skorlar bu cihazda tutuluyor';
+const C4 = { level: 'Level', endless: 'Süre', daily: 'Doğr.' };
 function renderBoard(tbody, list, m, hiId) {
-  tbody.closest('table').querySelector('.c4').textContent = m === 'endless' ? 'Süre' : 'Level';
+  tbody.closest('table').querySelector('.c4').textContent = C4[m];
   tbody.textContent = '';
-  if (!list.length) { const tr = tbody.insertRow(), td = tr.insertCell(); td.colSpan = 5; td.className = 'empty'; td.textContent = 'Henüz skor yok. İlk sen ol!'; return; }
-  list.forEach((e, i) => { const tr = tbody.insertRow(); if (e.id === hiId) tr.className = 'me';
-    [i + 1, e.name, pad(e.score, 5), m === 'endless' ? fmtMS(e.time || 0) : e.wave, e.wpm].forEach(v => { tr.insertCell().textContent = String(v); }); });
+  if (list === null) { const td = tbody.insertRow().insertCell(); td.colSpan = 5; td.className = 'empty'; td.textContent = 'Yükleniyor…'; return; }
+  if (!list.length) { const td = tbody.insertRow().insertCell(); td.colSpan = 5; td.className = 'empty'; td.textContent = 'Henüz skor yok. İlk sen ol!'; return; }
+  list.forEach((e, i) => { const tr = tbody.insertRow(); if (hiId != null && e.id === hiId) tr.className = 'me';
+    const c4 = m === 'endless' ? fmtMS(e.time_s || 0) : m === 'daily' ? '%' + (e.acc ?? 0) : (e.level ?? '');
+    [i + 1, e.name, pad(e.score, 5), c4, e.wpm ?? ''].forEach(v => { tr.insertCell().textContent = String(v); }); });
 }
 let lastRun = null;
 async function gameOver(reason = 'shield') {
   if (state === 'over') return;
   state = 'over'; for (const w of words) if (!w.dead) { if (reason === 'time') { w.dead = true; w.grp.getWorldPosition(V); chunkBurst(V, 10, 5, .35); scene.remove(w.grp); } else killWord(w, false); }
   target = null; if (reason === 'time') { SFX.clear(); banner('SÜRE BİTTİ!', 'good'); }
-  const min = Math.max(1 / 60, playT / 60), wpm = Math.round(correct / 5 / min), acc = Math.round(100 * correct / Math.max(1, correct + errors));
+  const min = Math.max(1 / 60, playT / 60), wpm = Math.min(300, Math.round(correct / 5 / min)), acc = Math.round(100 * correct / Math.max(1, correct + errors));
+  lastRun = { mode, score, level: mode === 'level' ? wave : null, time_s: Math.round(Math.min(playT, mode === 'daily' ? DAILY_SEC : 36000)), wpm, acc, combo: Math.min(100000, maxCombo), day: mode === 'daily' ? dailyDate : null };
   $('overTitle').innerHTML = reason === 'time' ? 'SÜRE<br>BİTTİ' : 'OYUN<br>BİTTİ';
   $('fs').textContent = pad(score, 5); $('fw').textContent = wpm; $('fa').textContent = '%' + acc; $('fc').textContent = 'x' + maxCombo;
-  const daily = mode === 'daily'; $('dailyBox').hidden = !daily; $('lbWrap').hidden = daily; $('again').hidden = daily; $('entry').hidden = true;
+  const daily = mode === 'daily'; $('dailyBox').hidden = !daily; $('again').hidden = daily; $('entry').hidden = true;
+  renderBoard($('overBoard'), null, mode); $('overNote').textContent = '';
   if (daily) {
     saveDailyProgress(true);
     $('fbL').textContent = 'Kelime'; $('fb').textContent = runKills; $('fvL').textContent = 'Süre'; $('fv').textContent = fmtMS(Math.min(playT, DAILY_SEC));
     const d = new Date(dailyDate + 'T12:00:00Z').toLocaleDateString('tr-TR');
     $('share').textContent = `YAZYAZ Günlük · ${d}\n⚡ ${score} puan · ${runKills} kelime\n⌨️ ${wpm} kelime/dk · %${acc} doğruluk\nyazyaz.cihang.dev`;
-    setTimeout(() => { $('over').hidden = false; $('copyShare').focus(); }, 900); return;
-  }
-  lastRun = { id: Date.now() + '-' + Math.random().toString(36).slice(2, 7), score, wave, time: Math.round(playT), wpm, acc, combo: maxCombo, date: new Date().toLocaleDateString('tr-TR') };
-  const list = await Scores.top(mode), best = Math.max(score, list[0] ? list[0].score : 0);
-  $('fbL').textContent = 'Rekor'; $('fb').textContent = pad(best, 5);
-  $('fvL').textContent = mode === 'endless' ? 'Süre' : 'Level'; $('fv').textContent = mode === 'endless' ? fmtMS(playT) : wave;
-  const q = qualifies(list, score); $('entry').hidden = !q; renderBoard($('overBoard'), list, mode);
-  if (q) { let nm = ''; try { nm = localStorage.getItem('ka-name') || ''; } catch (e) {} $('pname').value = nm; }
-  setTimeout(() => { $('over').hidden = false; (q ? $('pname') : $('again')).focus(); }, 900);
+  } else { $('fvL').textContent = mode === 'endless' ? 'Süre' : 'Level'; $('fv').textContent = mode === 'endless' ? fmtMS(playT) : wave; $('fbL').textContent = 'Rekor'; $('fb').textContent = pad(score, 5); }
+  setTimeout(() => { $('over').hidden = false; $(daily ? 'copyShare' : 'again').focus(); }, 900);
+  const list = await fetchTop(mode); if (state !== 'over') return;
+  if (!daily) $('fb').textContent = pad(Math.max(score, list[0] ? list[0].score : 0), 5);
+  const dd = daily ? Daily.get() : null, q = qualifies(list, score) && !(dd && dd.submitted) && (online || !daily);
+  $('entryMsg').textContent = daily ? 'Günlük sıralamaya girdin! İsmini yaz:' : "İlk 10'a girdin! İsmini yaz:";
+  $('entry').hidden = !q; renderBoard($('overBoard'), list, mode); $('overNote').textContent = netText();
+  if (q) { let nm = ''; try { nm = localStorage.getItem('ka-name') || ''; } catch (e) {} $('pname').value = nm; setTimeout(() => $('pname').focus(), 950); }
 }
+let saving = false;
 async function saveName() {
-  if (!lastRun || $('entry').hidden) return;
+  if (!lastRun || $('entry').hidden || saving) return; saving = true; $('save').disabled = true;
   const name = ($('pname').value.trim() || 'İsimsiz').slice(0, 14); try { localStorage.setItem('ka-name', name); } catch (e) {}
-  const list = await Scores.add(mode, { ...lastRun, name }); $('entry').hidden = true; renderBoard($('overBoard'), list, mode, lastRun.id); $('again').focus();
+  const m = lastRun.mode, id = await submitScore(m, { ...lastRun, name });
+  if (m === 'daily') { const d = Daily.get(); if (d) { d.submitted = true; Daily.set(d); } }
+  $('entry').hidden = true; renderBoard($('overBoard'), await fetchTop(m), m, id); $('overNote').textContent = netText();
+  saving = false; $('save').disabled = false; (m === 'daily' ? $('overMenu') : $('again')).focus();
 }
 $('save').onclick = saveName;
 $('pname').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); saveName(); } e.stopPropagation(); });
 let boardMode = 'level';
-async function openBoard(m = boardMode) { boardMode = m; renderBoard($('boardBody'), await Scores.top(m), m);
+async function openBoard(m = boardMode) { boardMode = m; renderBoard($('boardBody'), null, m); $('boardNote').textContent = '';
+  fetchTop(m).then(l => { if (boardMode === m) { renderBoard($('boardBody'), l, m); $('boardNote').textContent = netText() + (m === 'daily' ? ' · bugün' : ''); } });
   for (const b of document.querySelectorAll('.tab')) b.classList.toggle('on', b.dataset.m === m); $('menu').hidden = true; $('board').hidden = false; $('back').focus(); }
 function closeBoard() { $('board').hidden = true; showMenu(); }
 for (const b of document.querySelectorAll('.tab')) b.onclick = () => openBoard(b.dataset.m);

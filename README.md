@@ -17,7 +17,7 @@ Kelimeler uzaktan sana doğru gelir. Yazdığın her harf çatlar, kelime bitinc
 - Türkçe kelimeler ve Türkçe Q klavye (Ğ, Ü, Ş, İ, Ö, Ç)
 - Kombo ile değişen sahne renkleri
 - Anlık doğruluk göstergesi
-- LEVEL ve SONSUZ için ayrı ilk 10 skor tablosu (şimdilik tarayıcıda tutuluyor)
+- Herkesin gördüğü ortak ilk 10 skor tabloları: LEVEL, SONSUZ ve GÜNLÜK (Supabase). İnternet yoksa skorlar cihazda tutulur.
 - Açılıp kapatılabilen ses efektleri
 
 ## Kontroller
@@ -30,7 +30,7 @@ Kelimeler uzaktan sana doğru gelir. Yazdığın her harf çatlar, kelime bitinc
 
 ## Teknik
 
-Sade HTML, CSS ve JavaScript. 3D için [Three.js](https://threejs.org) (r147) kullanılıyor. Ses efektleri tarayıcıda Web Audio ile üretiliyor, ses dosyası yok. Kurulum gerekmez: `index.html` dosyasını açmak yeterli.
+Sade HTML, CSS ve JavaScript. 3D için [Three.js](https://threejs.org) (r147) kullanılıyor. Ses efektleri tarayıcıda Web Audio ile üretiliyor, ses dosyası yok. Skorlar [Supabase](https://supabase.com) üzerinde tutuluyor. Kodda sadece herkese açık (publishable) anahtar var; tabloda Row Level Security açık, sadece okuma ve ekleme izni verildi. Kurulum gerekmez: `index.html` dosyasını açmak yeterli.
 
 - `index.html`: sayfa, menüler ve arayüz
 - `js/game.js`: oyunun tamamı

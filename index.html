@@ -103,10 +103,10 @@ h1.mid{font-size:clamp(36px,7vw,64px)}
 </div></div>
 <div class="ov" id="board" hidden><div class="card">
   <h1 class="mid">İLK 10</h1>
-  <div class="tabs"><button class="tab tog" data-m="level" type="button">LEVEL</button> <button class="tab tog" data-m="endless" type="button">SONSUZ</button></div>
+  <div class="tabs"><button class="tab tog" data-m="level" type="button">LEVEL</button> <button class="tab tog" data-m="endless" type="button">SONSUZ</button> <button class="tab tog" data-m="daily" type="button">GÜNLÜK</button></div>
   <table class="lb"><thead><tr><th>#</th><th>İsim</th><th>Puan</th><th class="c4">Level</th><th>K/dk</th></tr></thead><tbody id="boardBody"></tbody></table>
   <button class="go" id="back" type="button">GERİ</button>
-  <div class="hint">Skorlar şimdilik sadece bu bilgisayarda tutuluyor.</div>
+  <div class="hint" id="boardNote"></div>
 </div></div>
 <div class="ov" id="pause" hidden><div class="card">
   <h1>DURAKLATILDI</h1>
@@ -120,9 +120,9 @@ h1.mid{font-size:clamp(36px,7vw,64px)}
     <div><span>Puan</span><b id="fs">0</b></div><div><span id="fbL">Rekor</span><b id="fb">0</b></div><div><span id="fvL">Level</span><b id="fv">1</b></div>
     <div><span>Kelime/dk</span><b id="fw">0</b></div><div><span>Doğruluk</span><b id="fa">%0</b></div><div><span>En iyi kombo</span><b id="fc">x0</b></div>
   </div>
-  <div id="entry" hidden><div class="big">İlk 10'a girdin! İsmini yaz:</div>
+  <div id="entry" hidden><div class="big" id="entryMsg">İlk 10'a girdin! İsmini yaz:</div>
     <div class="row"><input id="pname" maxlength="14" autocomplete="off" spellcheck="false" aria-label="Oyuncu adı" placeholder="İsmin"><button class="go sm" id="save" type="button">KAYDET</button></div></div>
-  <div id="lbWrap"><table class="lb"><thead><tr><th>#</th><th>İsim</th><th>Puan</th><th class="c4">Level</th><th>K/dk</th></tr></thead><tbody id="overBoard"></tbody></table></div>
+  <div id="lbWrap"><table class="lb"><thead><tr><th>#</th><th>İsim</th><th>Puan</th><th class="c4">Level</th><th>K/dk</th></tr></thead><tbody id="overBoard"></tbody></table><div class="hint" id="overNote" style="margin:-14px 0 18px"></div></div>
   <div id="dailyBox" hidden>
     <pre id="share"></pre>
     <button class="go sm" id="copyShare" type="button">SONUCU KOPYALA</button>
